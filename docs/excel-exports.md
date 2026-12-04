@@ -11,6 +11,12 @@ The export layout was originally built for the maintainer's own workflow. It is 
 
 The exporter maps application statuses into its smaller report vocabulary. For example, Waiting becomes In progress and Blocked becomes At risk; the original action status is added to Notes. The workbook is a reporting snapshot, not a complete workspace backup or a two-way Excel synchronisation format. Use Backup / Restore for the app's supported backup flow.
 
+## Mileage workbook
+
+Open **Travel**, set a date range and select journeys. **Export selected journeys (.xlsx)** downloads a plain workbook with dates, origin, destination, business purpose, mileage, rate, reimbursement and claim status. Excel stores dates and amounts as numbers. Reimbursement is mileage times the saved rate, rounded to two decimals. Rows without a rate have a blank reimbursement. The sheet totals the selected mileage and reimbursement. The exporter writes entered words and formula-like text as Excel text.
+
+Set the workspace currency and optional default rate in **Mileage settings**. Rates are saved against each journey. Use one currency for the workspace. Exporting leaves the claim status and journey records as saved. Edit the journey to mark it claimed.
+
 ## Make it your own
 
 You can edit the downloaded workbook in Excel: change headings, rearrange columns, add formulas, change colours or add your own branding. Those edits affect that file; the app does not learn the changes or use it as a new export template.

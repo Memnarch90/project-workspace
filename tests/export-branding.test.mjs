@@ -32,3 +32,24 @@ test('public project, workstream ZIP and knowledge workbooks contain no excluded
  for(const data of Object.values(archive))checkWorkbook(data);
  checkWorkbook(await context.createKnowledgeWorkbook({revisions:[],audit:[]}).arrayBuffer());
 });
+
+test('mileage export uses safe literal cells, numeric rates and reimbursement formulas',async()=>{
+ const context=vm.createContext({Blob,TextEncoder,Uint8Array,DataView,Date,Intl});
+ for(const file of ['export.js','travel-learning-ui.js'])vm.runInContext(readFileSync(new URL('../'+file,import.meta.url),'utf8'),context);
+ const items=[
+  {date:'2026-12-04',origin:'=1+1',destination:'Example & Co',purpose:'@sample',miles:12.5,rate:.4,claimed:1},
+  {date:'2026-12-05',origin:'-2+2',destination:'+EXAMPLE',purpose:'Fictional journey',miles:7,rate:null,claimed:0}
+ ];
+ const bytes=await context.mileageWorkbook(items,'EUR').arrayBuffer();
+ checkWorkbook(bytes);
+ const sheet=new TextDecoder().decode(unzip(bytes)['xl/worksheets/sheet1.xml']);
+ assert.ok(sheet.includes('<c r="A2" s="2"><v>'+((Date.parse(items[0].date)-Date.UTC(1899,11,30))/86400000)+'</v>'));
+ assert.ok(sheet.includes('<t xml:space="preserve">=1+1</t>'));
+ assert.ok(sheet.includes('Example &amp; Co'));
+ assert.ok(sheet.includes('<c r="E2" s="3"><v>12.5</v>'));
+ assert.ok(sheet.includes('<c r="F2" s="5"><v>0.4</v>'));
+ assert.ok(sheet.includes('<f>IF(ISNUMBER(F2),ROUND(E2*F2,2),&quot;&quot;)</f><v>5</v>'));
+ assert.ok(sheet.includes('<f>SUM(E2:E3)</f><v>19.5</v>'));
+ assert.ok(sheet.includes('<f>SUM(G2:G3)</f><v>5</v>'));
+ assert.equal(sheet.split('<f>').length,5);
+});

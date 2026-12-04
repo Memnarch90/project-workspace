@@ -30,6 +30,7 @@ test('People migration preserves legacy task text and backup shape, and creates 
   db.exec(migration);
   assert.deepEqual(await db.prepare('SELECT * FROM tasks').first(),before);
   assert.deepEqual((await service.people.find()).items,[]);
+  db.exec(readFileSync(new URL('../migrations/0014-travel-learning-and-reset.sql',import.meta.url),'utf8'));
   const backup=await service.tools.backup();
   const person=await add('Fictional contact');
   await record('link_task_person',{task_id:'old-task',role:'assignee',person_id:person.id,expected_version:1});

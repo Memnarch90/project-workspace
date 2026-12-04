@@ -15,3 +15,4 @@ data/
 .env*
 .dev.vars*
 /wrangler.jsonc
+.workspace-runtime/

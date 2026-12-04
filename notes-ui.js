@@ -70,8 +70,8 @@ window.WorkspaceNotes=(()=>{
  async function showPage(id,meeting){if(!await flush(true))return;history.replaceState(null,'','/?note='+encodeURIComponent(id)+(meeting?'&meeting='+encodeURIComponent(meeting):''));return render();}
  function ribbonButton(command,label,title,locked){return `<button data-note-command="${command}" title="${title}" aria-label="${title}" ${locked?'disabled':''}>${label}</button>`;}
  function colourSelect(type,label,reset,locked){
-  const options=Object.keys(NoteEditor.colours[type]).map(colour=>`<option value="${colour}">${colour[0].toUpperCase()+colour.slice(1)} ${type==='highlight'?'highlight':'text'}</option>`);
-  return `<select data-note-colour="${type}" aria-label="${label}" ${locked?'disabled':''}><option value="" disabled>${label}</option>${options.join('')}<option value="reset">${reset}</option></select>`;
+  const options=Object.keys(NoteEditor.colours[type]).map(colour=>`<button type="button" data-note-colour-choice="${colour}" aria-pressed="false"><span class="note-colour-swatch" ${type==='highlight'?'data-note-highlight':'data-note-text-colour'}="${colour}" aria-hidden="true">${type==='textColour'?'A':' '}</span>${colour[0].toUpperCase()+colour.slice(1)}</button>`);
+  return `<details class="note-colour-picker" data-note-colour="${type}"><summary aria-label="${label}"><span class="note-colour-swatch note-current-swatch" aria-hidden="true"></span>${label}</summary><div class="note-colour-menu" role="group" aria-label="${label}"><button type="button" data-note-colour-choice="reset">${reset}</button>${options.join('')}<label>Custom shade <input type="color" value="#808080" data-note-custom-colour aria-label="Custom ${label.toLowerCase()}" ${locked?'disabled':''}></label></div></details>`;
  }
  function setFocusMode(on){
   const button=document.querySelector('[data-note-focus]');
@@ -81,13 +81,25 @@ window.WorkspaceNotes=(()=>{
   button.setAttribute('aria-pressed',String(on));
  }
  function syncRibbon(){if(!editor)return;
-  document.querySelectorAll('[data-note-colour]').forEach(select=>{
-   select.disabled=disabled();
-   select.value=editor.getAttributes(select.dataset.noteColour).colour||'';
+  document.querySelectorAll('[data-note-colour]').forEach(picker=>{
+   const type=picker.dataset.noteColour,choices=editor.storage.stickyColours.choices;
+   const colour=Object.hasOwn(choices,type)?choices[type]:editor.getAttributes(type).colour;
+   const swatch=picker.querySelector('.note-current-swatch');
+   const property=type==='highlight'?'data-note-highlight':'data-note-text-colour';
+   swatch.removeAttribute(property);
+   swatch.style.removeProperty('background-color');
+   swatch.style.removeProperty('color');
+   if(colour?.startsWith('#')){
+    swatch.style.setProperty(type==='highlight'?'background-color':'color',colour);
+    picker.querySelector('input[type=color]').value=colour;
+   }else if(colour)swatch.setAttribute(property,colour);
+   swatch.textContent=type==='textColour'?'A':' ';
+   picker.querySelectorAll('button,input').forEach(control=>control.disabled=disabled());
+   picker.querySelectorAll('[data-note-colour-choice]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.noteColourChoice===(colour||'reset'))));
   });
   const active={bold:'bold',italic:'italic',underline:'underline',strike:'strike',bullet:'bulletList',ordered:'orderedList',check:'taskList',quote:'blockquote'};document.querySelectorAll('[data-note-command]').forEach(b=>{const c=b.dataset.noteCommand;if(active[c])b.setAttribute('aria-pressed',String(editor.isActive(active[c])));if(['row','column','deleteRow','deleteColumn','deleteTable'].includes(c))b.disabled=disabled()||!editor.isActive('table');if(c==='undo')b.disabled=disabled()||!editor.can().undo();if(c==='redo')b.disabled=disabled()||!editor.can().redo();});if($('noteTextStyle'))$('noteTextStyle').value=editor.isActive('heading')?'h'+editor.getAttributes('heading').level:'paragraph';const words=editor.getText().trim().split(/\s+/).filter(Boolean).length;if($('noteWordCount'))$('noteWordCount').textContent=words+' word'+(words===1?'':'s');}
  function ribbonTab(name){document.querySelectorAll('[data-note-tab]').forEach(b=>{const on=b.dataset.noteTab===name;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;$('noteRibbon'+b.dataset.noteTab).hidden=!on;});}
- document.addEventListener('mousedown',e=>{if(e.target.closest('[data-note-command],[data-note-task],[data-workflow],[data-note-screenshot]'))e.preventDefault();});
+ document.addEventListener('mousedown',e=>{if(e.target.closest('[data-note-command],[data-note-colour-choice],[data-note-task],[data-workflow],[data-note-screenshot]'))e.preventDefault();});
  document.addEventListener('keydown',e=>{const tab=e.target.closest('[data-note-tab]');if(tab&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const tabs=[...document.querySelectorAll('[data-note-tab]')],i=tabs.indexOf(tab),next=e.key==='Home'?0:e.key==='End'?2:(i+(e.key==='ArrowRight'?1:2))%3;ribbonTab(tabs[next].dataset.noteTab);tabs[next].focus();}if(state.view==='notes'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();document.querySelector(recoveryReview?'#noteRecovery [data-draft-review]':'[data-note-save]')?.click();}if(e.key==='Escape'&&!e.defaultPrevented&&!document.querySelector('dialog[open]'))setFocusMode(false);});
  function noteDraftText(n){return n.type==='text'?n.text:(n.content||[]).map(noteDraftText).join(['paragraph','heading'].includes(n.type)?'':'\n');}
  function showRecovery(){
@@ -427,16 +439,23 @@ window.WorkspaceNotes=(()=>{
  async function historyPage(append=false){if(!current)return;const r=await api('/api/note-history?'+new URLSearchParams({id:current.id,before:append?historyBefore:''}));historyBefore=r.next_before||'';const markup=r.items.map(v=>`<p>Version ${v.page_version} · ${esc(v.saved_at)} · ${esc(v.reason)} <button data-note-preview="${esc(v.id)}">Preview</button></p>`).join('')||'<p>No checkpoints yet.</p>';if(!append)$('noteHistory').innerHTML='<h3>Saved Page Versions</h3><p>Checkpoints at least every five minutes while editing and when leaving a page. Autosaved current content is shown above.</p>';$('noteHistory').querySelector('[data-note-more-history]')?.remove();$('noteHistory').insertAdjacentHTML('beforeend',markup+(r.has_more?'<button data-note-more-history>Older Versions</button>':''));}
  document.addEventListener('input',e=>{if(['noteTitle'].includes(e.target.id))changed();if(e.target.id==='noteSearch'){prefs.query=e.target.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadPages().catch(e=>announce(e.message)),250);}});
  document.addEventListener('change',async e=>{try{
-  const type=e.target.dataset.noteColour;
-  if(type&&editor&&!disabled()){
-   const colour=e.target.value,command=editor.chain().focus();
-   (colour==='reset'?command.unsetMark(type):command.setMark(type,{colour})).run();
+  if(e.target.hasAttribute('data-note-custom-colour')&&editor&&!disabled()){
+   const picker=e.target.closest('[data-note-colour]');
+   NoteEditor.applyColour(editor,picker.dataset.noteColour,e.target.value);
+   picker.open=false;
    syncRibbon();
    return;
   }
   if(e.target.id==='noteTextStyle'&&editor){const v=e.target.value,c=editor.chain().focus();(v==='paragraph'?c.setParagraph():c.setHeading({level:Number(v.slice(1))})).run();}if(e.target.id==='newNoteNotebook')newPageSectionOptions();if(e.target.id==='notesArchived'){if(!await flush(true))return;prefs.archived=e.target.checked;render();}if(e.target.id==='notesProject'){prefs.project=e.target.value;scopeStreams();await loadPages();}if(e.target.id==='notesStream'){prefs.stream=e.target.value;await loadPages();}if(e.target.id==='noteProject'){pageStreams('');changed();}if(['noteStream','noteSection'].includes(e.target.id))changed();}catch(error){announce(error.message);}});
  document.addEventListener('submit',async e=>{if(!['noteFolderForm','newNoteForm'].includes(e.target.id))return;e.preventDefault();const f=e.target,button=f.querySelector('button');button.disabled=true;try{const d=new FormData(f);if(f.id==='noteFolderForm'){const savedFolder=await api('/api/write',{kind:'save_note_folder',input:{...(f.dataset.id?{id:f.dataset.id,expected_version:Number(f.dataset.version)}:{kind:f.dataset.kind}),title:d.get('title'),parent_id:d.get('parent_id')||null,archived:d.has('archived')},operation_id:crypto.randomUUID()});if(f.dataset.kind==='section'&&f.dataset.id){prefs.notebook=d.get('parent_id');prefs.section=f.dataset.id;prefs.page='';savePrefs();}if(!f.dataset.id){prefs.notebook=f.dataset.kind==='notebook'?savedFolder.record.id:d.get('parent_id');prefs.section=f.dataset.kind==='section'?savedFolder.record.id:'';prefs.page='';savePrefs();}$('toolsDialog').close();render();announce(f.dataset.kind==='section'?'Section saved.':'Notebook saved.');}else{const r=await api('/api/write',{kind:'save_note',input:{title:d.get('title'),...(d.get('section_id')?{section_id:d.get('section_id')}:{notebook_id:d.get('notebook_id')}),project_id:prefs.project||null,workstream_id:prefs.stream||null},operation_id:crypto.randomUUID()});$('toolsDialog').close();folders=await collectFolders();const created=await api('/api/note?id='+encodeURIComponent(r.record.id));prefs.section=created.section_id;prefs.notebook=folders.find(f=>f.id===created.section_id)?.parent_id||'';tree();await loadPages();await openPage(r.record.id);}}catch(error){$('toolsError').textContent=error.message;}finally{button.disabled=false;}});
  document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{
+  if(b.dataset.noteColourChoice&&editor&&!disabled()){
+   const picker=b.closest('[data-note-colour]');
+   NoteEditor.applyColour(editor,picker.dataset.noteColour,b.dataset.noteColourChoice==='reset'?null:b.dataset.noteColourChoice);
+   picker.open=false;
+   syncRibbon();
+   return;
+  }
   if(b.hasAttribute('data-notes-collapse')){prefs.collapsed=!prefs.collapsed;savePrefs();document.querySelector('.notes-layout')?.classList.toggle('notebooks-collapsed',prefs.collapsed);b.textContent=prefs.collapsed?'Show sidebar':'Hide sidebar';b.setAttribute('aria-expanded',String(!prefs.collapsed));}
   if(b.hasAttribute('data-notes-drafts')){if(saving)await saving;const d=drafts()||await window.NoteDraftVault?.newest?.()||drafts(true);if(!d){announce('No unsent draft is stored in this browser.');return;}if(current?.id!==d.id&&!await flush(true))return;activateDraft(d);if(current?.id===d.id){recoveryReview=true;showRecovery();}else await openPage(d.id);}
   if(b.dataset.noteTab)ribbonTab(b.dataset.noteTab);
@@ -466,7 +485,7 @@ window.WorkspaceNotes=(()=>{
   if(b.hasAttribute('data-note-archive')){if(!await flush(true))return;const r=await api('/api/write',{kind:'save_note',input:{id:current.id,expected_version:current.version,archived:!current.archived,checkpoint:true},operation_id:crypto.randomUUID()});await loadPages();await openPage(r.record.id);}
   if(b.dataset.meetingFoldAll&&editor)window.NoteEditor.foldAll(editor,b.dataset.meetingFoldAll==='collapse');
   if(b.dataset.noteCommand&&editor){if(disabled())return;const c=editor.chain().focus(),commands={strike:()=>c.toggleStrike(),quote:()=>c.toggleBlockquote(),rule:()=>c.setHorizontalRule(),bold:()=>c.toggleBold(),italic:()=>c.toggleItalic(),underline:()=>c.toggleUnderline(),heading:()=>c.toggleHeading({level:2}),paragraph:()=>c.setParagraph(),bullet:()=>c.toggleBulletList(),ordered:()=>c.toggleOrderedList(),check:()=>c.toggleTaskList(),table:()=>c.insertTable({rows:3,cols:3,withHeaderRow:true}),row:()=>c.addRowAfter(),column:()=>c.addColumnAfter(),deleteRow:()=>c.deleteRow(),deleteColumn:()=>c.deleteColumn(),deleteTable:()=>c.deleteTable(),undo:()=>c.undo(),redo:()=>c.redo()};if(b.dataset.noteCommand==='link'){toolsDialog('Add Web Link',`<form id="noteLinkForm"><label>Web Address<input name="url" type="url" required placeholder="https://example.com"></label><button>Add Link to Selected Text</button></form>`);}else commands[b.dataset.noteCommand]?.().run();}
-  if(b.dataset.noteExport){if(b.dataset.noteExport==='html'&&window.NoteMedia){await NoteMedia.exportHTML();return;}const content=b.dataset.noteExport==='html'?`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>${esc(fields().title)}</title><style>${NoteEditor.colourCSS}</style><h1>${esc(fields().title)}</h1>${editor.getHTML()}</html>`:fields().title+'\n\n'+editor.getText();downloadPrivate(content,(fields().title.replace(/[<>:"/\\|?*]/g,'_')||'Note')+(b.dataset.noteExport==='html'?'.html':'.txt'),b.dataset.noteExport==='html'?'text/html':'text/plain');}
+  if(b.dataset.noteExport){if(b.dataset.noteExport==='html'&&window.NoteMedia){await NoteMedia.exportHTML();return;}const content=b.dataset.noteExport==='html'?`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>${esc(fields().title)}</title><style>${NoteEditor.colourCSSFor(editor.getJSON())}</style><h1>${esc(fields().title)}</h1>${editor.getHTML()}</html>`:fields().title+'\n\n'+editor.getText();downloadPrivate(content,(fields().title.replace(/[<>:"/\\|?*]/g,'_')||'Note')+(b.dataset.noteExport==='html'?'.html':'.txt'),b.dataset.noteExport==='html'?'text/html':'text/plain');}
   if(b.hasAttribute('data-note-task')){const text=editor.state.doc.textBetween(editor.state.selection.from,editor.state.selection.to,'\n').trim();if(!text){announce('Select the action text in the note first.');return;}if(!await flush(true))return;await edit(null);$('title').value=text.replace(/\s+/g,' ').slice(0,500);$('notes').value='From note: '+current.title+'\n'+location.origin+'/?note='+current.id+'\n\n'+text;$('editProject').value=current.project_id||'';await projectFields();$('stream').value=current.workstream_id||'';refreshFormState($('taskForm'));}
  }catch(error){say('Not Saved — '+error.message);announce(error.message);}});
  document.addEventListener('submit',e=>{if(e.target.id!=='noteLinkForm')return;e.preventDefault();try{const u=new URL(new FormData(e.target).get('url'));if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error('Use a web link without credentials.');editor.chain().focus().extendMarkRange('link').setLink({href:u.href}).run();$('toolsDialog').close();}catch(error){$('toolsError').textContent=error.message;}});

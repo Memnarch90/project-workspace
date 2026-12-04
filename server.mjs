@@ -1,22 +1,19 @@
+import {deleteContent} from './delete-content.mjs';
 import {travelLearning} from './travel-learning.mjs';
 import http from 'node:http';
-import {mkdirSync,readFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
-import {homedir} from 'node:os';
 import {randomBytes,timingSafeEqual} from 'node:crypto';
-import {sqliteAdapter} from './sqlite-adapter.mjs';
+import {openLocalWorkspace} from './local-database.mjs';
 import {DEFAULT_TASK_ASSIGNEE,workspace} from './store.mjs';
 import {peopleBrowserRead} from './people.mjs';
 import {knowledge,knowledgeBrowserAction} from './knowledge.mjs';
 const root=path.dirname(fileURLToPath(import.meta.url));
 const port=Number(process.env.WORKSPACE_PORT||8767);
 const origin=`http://127.0.0.1:${port}`;
-const dbpath=process.env.WORKSPACE_DB||path.join(process.env.LOCALAPPDATA||homedir(),'project-workspace-share','workspace.sqlite3');
-mkdirSync(path.dirname(dbpath),{recursive:true});
-const owner=process.env.WORKSPACE_OWNER||'local-owner';
-const db=sqliteAdapter(dbpath), service=workspace(db,owner);
-db.exec(readFileSync(path.join(root,'schema.sql'),'utf8'));
+const {db,owner}=openLocalWorkspace();
+const service=workspace(db,owner);
 const travel=travelLearning(db,owner);
 const session=randomBytes(32).toString('hex');
 const same=value=>{const a=Buffer.from(value||''),b=Buffer.from(session);return a.length===b.length&&timingSafeEqual(a,b);};
@@ -26,6 +23,14 @@ const server=http.createServer(async(req,res)=>{
  try{
   if(req.headers.host!==new URL(origin).host)return json(res,{error:'Host denied.'},403);
   const url=new URL(req.url,origin), p=url.pathname;
+  if(p==='/_portable/control'){
+   const configured=process.env.WORKSPACE_PORTABLE_CONTROL||'';
+   const expected=Buffer.from('Bearer '+configured),provided=Buffer.from(req.headers.authorization||'');
+   if(!configured||provided.length!==expected.length||!timingSafeEqual(provided,expected))return json(res,{error:'Not found.'},404);
+   if(req.method==='GET')return json(res,{ready:true});
+   if(req.method==='POST'){res.once('finish',close);return json(res,{stopping:true});}
+   return json(res,{error:'Method not allowed.'},405);
+  }
   const assets={'/travel-learning-ui.js':['travel-learning-ui.js','text/javascript'],'/people-ui.js':['people-ui.js','text/javascript'],'/people.css':['people.css','text/css'],'/knowledge-ui.js':['knowledge-ui.js','text/javascript'],'/knowledge-export.js':['knowledge-export.js','text/javascript'],'/knowledge.css':['knowledge.css','text/css'],'/case-view.js':['case-view.js','text/javascript'],'/note-layout.js':['note-layout.js','text/javascript'],'/note-media.js':['note-media.js','text/javascript'],'/note-workflows.js':['note-workflows.js','text/javascript'],'/meeting-journal.js':['meeting-journal.js','text/javascript'],'/notes-ui.js':['notes-ui.js','text/javascript'],'/notes-editor.js':['public/notes-editor.js','text/javascript'],'/notes.css':['public/notes.css','text/css'],'/project-icons.js':['project-icons.js','text/javascript'],'/icons.css':['icons.css','text/css'],'/app-icon.svg':['app-icon.svg','image/svg+xml'],'/app-icon-180.png':['app-icon-180.png','image/png'],'/app-icon-192.png':['app-icon-192.png','image/png'],'/app-icon-512.png':['app-icon-512.png','image/png'],'/site.webmanifest':['site.webmanifest','application/manifest+json'],'/':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/ux.js':['ux.js','text/javascript'],'/workspace-ui.js':['workspace-ui.js','text/javascript'],'/retry-writes.js':['retry-writes.js','text/javascript'],'/export.js':['export.js','text/javascript'],'/export-template.js':['export-template.js','text/javascript'],'/risk-ui.js':['risk-ui.js','text/javascript'],'/style.css':['style.css','text/css']};
   if(req.method==='GET'&&assets[p]){
    res.writeHead(200,{...headers,'Content-Type':assets[p][1],...(p==='/'?{'Set-Cookie':`workspace_session=${session}; HttpOnly; SameSite=Strict; Path=/`}:{})});res.end(readFileSync(path.join(root,assets[p][0])));return;
@@ -33,11 +38,15 @@ const server=http.createServer(async(req,res)=>{
   const cookie=(req.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith('workspace_session='))?.split('=')[1];
   if(!same(cookie))return json(res,{error:'Open the local dashboard to establish a session.'},401);
   if(req.headers.origin&&req.headers.origin!==origin)return json(res,{error:'Origin denied.'},403);
-  if(p==='/api/travel'||p==='/api/cpd'){
-   const kind=p==='/api/travel'?'travel':'cpd';
-   if(req.method==='GET')return json(res,kind==='travel'?await travel.list(kind):await travel.learning());
-   if(req.method==='POST'&&req.headers.origin===origin&&req.headers['content-type']?.startsWith('application/json')){let size=0;const chunks=[];for await(const chunk of req){size+=chunk.length;if(size>64000)return json(res,{error:'Request too large'},413);chunks.push(chunk);}return json(res,await travel.save(kind,JSON.parse(Buffer.concat(chunks))));}
-   return json(res,{error:'Not allowed'},403);
+  if(['/api/travel','/api/cpd','/api/mileage-settings'].includes(p)){
+   const kind=p.split('/').at(-1);
+   if(req.method==='GET')return json(res,kind==='travel'?await travel.list(kind):kind==='cpd'?await travel.learning():await travel.settings());
+   if(req.method!=='POST'||req.headers.origin!==origin||!req.headers['content-type']?.startsWith('application/json'))return json(res,{error:'Same-origin JSON required'},403);
+   let size=0;const chunks=[];
+   for await(const chunk of req){size+=chunk.length;if(size>64000)return json(res,{error:'Request too large'},413);chunks.push(chunk);}
+   const input=JSON.parse(Buffer.concat(chunks));
+   if(input.remove===true&&kind!=='mileage-settings')return json(res,await deleteContent(db,owner,'local-browser',{...input,kind}));
+   return json(res,kind==='mileage-settings'?await travel.saveSettings(input,'local-browser'):await travel.save(kind,input,'local-browser'));
   }
   if(p.startsWith('/api/knowledge/')){
    let input;
@@ -81,7 +90,7 @@ const server=http.createServer(async(req,res)=>{
    if(p==='/api/recovery')return json(res,await service.tools.recovery(url.searchParams.get('id')));
    if(p==='/api/todo-page')return json(res,await service.todoPage(url.searchParams.get('after_id')||''));
    if(p==='/api/todos')return json(res,await service.todos());
-   if(p==='/api/focus')return json(res,await service.focus());
+   if(p==='/api/focus')return json(res,url.searchParams.get('details')==='1'?{selected:await service.focus(),excluded:await service.focusExclusions()}:await service.focus());
    if(p==='/api/export')return json(res,await service.exportPlan(url.searchParams.get('project_id')||undefined));
    if(p==='/api/summary')return json(res,await service.summary(url.searchParams.get('project_id')||undefined));
    if(p==='/api/tasks'){const filters=Object.fromEntries(url.searchParams);if(filters.limit)filters.limit=Number(filters.limit);return json(res,await service.findTasks(filters));}
@@ -98,5 +107,6 @@ const server=http.createServer(async(req,res)=>{
  }catch(error){return json(res,{error:error.message},String(error.message).startsWith('Conflict:')?409:400);}
 });
 server.listen(port,'127.0.0.1',()=>console.log(`Project Workspace: ${origin}`));
-function close(){server.close(()=>{db.close();process.exit();});}
+let closing=false;
+function close(){if(closing)return;closing=true;server.close(()=>db.close());}
 process.on('SIGINT',close);process.on('SIGTERM',close);

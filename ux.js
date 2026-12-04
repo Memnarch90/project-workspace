@@ -6,6 +6,16 @@ const workspaceIconPaths={
  todo:'M4 4h16v16H4z M8 12l3 3 5-6',
  notes:'M4 5h16v11H9l-5 4z M8 9h8 M8 12h5',
  people:'M15 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2 M12 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0z M21 20v-2a4 4 0 0 0-3-3.9 M16 4.1a3 3 0 0 1 0 5.8',
+ travel:'M3 17h18 M5 17V9l3-4h8l3 4v8 M5 11h14 M8 14h1 M15 14h1 M6 17v2 M18 17v2',
+ cpd:'M2 9l10-5 10 5-10 5z M6 11v5c3 3 9 3 12 0v-5 M22 9v7',
+ reminders:'M5 17h14l-2-3V9a5 5 0 0 0-10 0v5z M10 20h4',
+ weekly:'M4 5h16v15H4z M4 9h16 M8 3v4 M16 3v4 M8 13h4 M8 16h8',
+ next:'M5 12h14 M13 6l6 6-6 6',
+ waiting:'M6 4h12 M6 20h12 M7 4c0 4 1 5 5 8 4-3 5-4 5-8 M7 20c0-4 1-5 5-8 4 3 5 4 5 8',
+ completed:'M4 12l5 5 11-11',
+ export:'M12 3v12 M7 10l5 5 5-5 M4 17v4h16v-4',
+ templates:'M8 3h12v14H8z M4 7v14h12 M11 7h6 M11 11h6',
+ backup:'M4 6h16v4H4z M6 10v10h12V10 M10 14h4',
  knowledge:'M12 5v15 M12 6C9 4 5 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-2-1-6-1-9 1z',
  plan:'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5',
  case:'M3 7h7l2 2h9v11H3z M3 7V4h7l2 3h6',
@@ -21,7 +31,7 @@ function workspaceIcon(name){
  return path?`<svg class="workspace-icon workspace-icon-${name}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"></path></svg>`:'';
 }
 function addNavigationIcons(){
- document.querySelectorAll('#workspaceNav > [data-view]').forEach(button=>{
+ document.querySelectorAll('#workspaceNav [data-view]').forEach(button=>{
   const icon=workspaceIcon(button.dataset.view);
   if(icon)button.insertAdjacentHTML('afterbegin',icon);
  });

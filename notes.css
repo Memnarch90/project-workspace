@@ -487,3 +487,12 @@ img.ProseMirror-separator {
 #workspace .notes-focus #noteRichEditor .tiptap {scroll-margin-top:180px}
 #workspace .note-ribbon-tabs > [data-note-focus] {white-space:nowrap}
 #workspace .note-ribbon-tools [data-note-colour] {width:auto;max-width:100%;font-size:12px}
+
+.note-colour-picker{position:relative}
+.note-colour-picker summary{display:flex;align-items:center;gap:.35rem;cursor:pointer;padding:.35rem;border:1px solid var(--line);border-radius:6px;white-space:nowrap}
+.note-colour-menu{position:absolute;top:100%;left:0;z-index:12;min-width:10rem;display:grid;gap:.25rem;padding:.45rem;background:var(--paper,#fff);border:1px solid var(--line);border-radius:6px;box-shadow:0 4px 12px #0003}
+.note-colour-menu button{display:flex;align-items:center;gap:.5rem;text-align:left}
+.note-colour-menu label{display:flex;align-items:center;justify-content:space-between;gap:.4rem}
+#workspace .note-colour-menu input[type=color]{width:2rem;height:1.8rem;padding:0}
+.note-colour-swatch{display:inline-grid;inline-size:1.05rem;block-size:1.05rem;place-items:center;border:1px solid currentColor;border-radius:3px;font-weight:700;line-height:1}
+.note-current-swatch[data-note-text-colour]{background-color:color-mix(in srgb,currentColor 20%,transparent)}

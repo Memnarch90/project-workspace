@@ -28,6 +28,13 @@ export const NOTE_COLOUR_CSS = [
    return `[${attribute}="${colour}"]{${property}:${light};${property}:light-dark(${light},${dark})}`;
   }))
 ].join('\n');
+export const customNoteColour = colour => typeof colour==='string' && /^#[0-9a-f]{6}$/i.test(colour);
+export function customNoteColourRule(type,colour){
+ if(!Object.hasOwn(NOTE_COLOURS,type)||!customNoteColour(colour))return '';
+ const attribute=type==='highlight'?'data-note-highlight':'data-note-text-colour';
+ const property=type==='highlight'?'background-color':'color';
+ return '['+attribute+'="'+colour+'"]{'+property+':'+colour+'}';
+}
 const marks=new Set(['bold','italic','underline','strike','code','link', ...Object.keys(NOTE_COLOURS)]);
 export function noteDocument(value){
  if(!value||value.type!=='doc'||new TextEncoder().encode(JSON.stringify(value)).length>8000000)throw Error('This page exceeds the 8 MB text safety limit. Start another yearly page.');
@@ -56,7 +63,7 @@ export function noteDocument(value){
   }
   if(n.marks){if(!Array.isArray(n.marks)||!['text','hardBreak'].includes(n.type))throw Error('Invalid note formatting.');for(const m of n.marks){if(!marks.has(m?.type)||Object.keys(m).some(k=>!['type','attrs'].includes(k)))throw Error('Unsupported formatting.');if(m.type==='link'){const a=m.attrs||{};if(Object.keys(a).some(k=>!['href','target','rel','class'].includes(k))||typeof a.href!=='string'||a.href.length>2000)throw Error('Invalid web link.');let u;try{u=new URL(a.href);}catch{throw Error('Use a complete https:// web link.');}if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error('Use a web link without embedded credentials.');m.attrs={href:u.href,target:'_blank',rel:'noopener noreferrer',class:null};}else if(Object.hasOwn(NOTE_COLOURS,m.type)){
    const a=m.attrs;
-   if(!a||Object.keys(a).length!==1||typeof a.colour!=='string'||!Object.hasOwn(NOTE_COLOURS[m.type],a.colour))throw Error('Unsupported note colour.');
+   if(!a||Object.keys(a).length!==1||typeof a.colour!=='string'||!(Object.hasOwn(NOTE_COLOURS[m.type],a.colour)||customNoteColour(a.colour)))throw Error('Unsupported note colour.');
   }else if(m.attrs&&Object.keys(m.attrs).length)throw Error('Unsupported mark attributes.');}}
   const inner=(n.content||[]).map(c=>walk(c,depth+1)).join(n.type==='tableRow'?'\t':['paragraph','heading','codeBlock'].includes(n.type)?'':'\n');return n.type==='text'?n.text:n.type==='hardBreak'?'\n':inner;
  }

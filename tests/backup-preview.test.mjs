@@ -12,10 +12,10 @@ test('Backup screen previews the actual current export and legacy versions witho
  const ctx=vm.createContext({TextEncoder,crypto,esc:x=>String(x),$:()=>html,api:async url=>{requests.push(url);if(url==='/api/revision')return {cursor:backup.cursor};if(url==='/api/backup')return structuredClone(backup);throw Error('Unexpected request '+url);}});
  vm.runInContext('let restoreCandidate=null;'+source.slice(start,end),ctx);
  const sign=async b=>{const {sha256,...body}=b;return {...body,sha256:Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(body)))).toString('hex')};};
- for(const version of [5,4,3,2,1]){const candidate=await sign({...backup,version});await ctx.previewRestore(candidate);assert.match(html.innerHTML,new RegExp('Backup format v'+version));assert.equal(vm.runInContext('restoreCandidate.backup.version',ctx),version);}
+ for(const version of [6,5,4,3,2,1]){const candidate=await sign({...backup,version});await ctx.previewRestore(candidate);assert.match(html.innerHTML,new RegExp('Backup format v'+version));assert.equal(vm.runInContext('restoreCandidate.backup.version',ctx),version);}
  assert.ok(requests.every(r=>r==='/api/revision'||r==='/api/backup'));
  await assert.rejects(()=>ctx.previewRestore(awaitableFuture()),/Choose a workspace backup/);
- function awaitableFuture(){return {...backup,version:6};}
+ function awaitableFuture(){return {...backup,version:7};}
  const damaged=structuredClone(backup);damaged.created_at+=' changed';await assert.rejects(()=>ctx.previewRestore(damaged),/damaged/);
  }finally{db.close();}
 });

@@ -9,6 +9,7 @@ test('public showcase has no workspace network or persistence path and uses loca
  assert.match(html,/Fictional data/);
  assert.match(html,/Changes reset on reload/);
  assert.doesNotMatch(script,/\bfetch\s*\(|XMLHttpRequest|WebSocket|localStorage|sessionStorage|indexedDB|document\.cookie/);
+ assert.ok(html.includes('data-view="travel"')&&html.includes('data-view="cpd"'));
  assert.doesNotMatch(html+script,new RegExp('fed'+'ex|jarvis'+'-pixel','i'));
  for(const match of html.matchAll(/(?:src|href)="([^"#]+)"/g)){
   if(match[1].startsWith('https://')){assert.ok(match[1].startsWith('https://github.com/Memnarch90/project-workspace'));continue;}

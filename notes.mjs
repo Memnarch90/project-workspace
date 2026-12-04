@@ -63,6 +63,7 @@ export function noteStore(db,owner){
  async function links(r){if(r.project_id&&!await db.prepare('SELECT id FROM projects WHERE owner_id=?1 AND id=?2').bind(owner,r.project_id).first())throw Error('Project not found.');if(r.workstream_id&&!await db.prepare('SELECT id FROM workstreams WHERE id=?1 AND project_id=?2').bind(r.workstream_id,r.project_id).first())throw Error('Workstream must belong to this project.');}
  async function write(kind,input,op,actor){
   if(typeof op!=='string'||op.length<8||op.length>100)throw Error('Invalid operation ID.');const fingerprint=serial([kind,input]);const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(fingerprint))),b=>b.toString(16).padStart(2,'0')).join('');const old=await db.prepare('SELECT fingerprint,result_json FROM operations WHERE owner_id=?1 AND operation_id=?2').bind(owner,op).first();if(old){if(old.fingerprint!==digest)throw Error('Operation ID already used.');return JSON.parse(old.result_json);}
+  let attachedImages=[];
   const requestedKind=kind;let connectorReceipt=null;if(isConnectorNoteWrite(kind)){const current=input.note_id?await get(input.note_id,{allowArchived:true}):null;const prepared=connectorNoteInput(kind,input,current);input=prepared.input;connectorReceipt=prepared.receipt;kind='save_note';}
   const t=stamp(),stmts=[],blobs=new Map();let before,after,entity;
   const snapshot=(p,reason)=>stmts.push(db.prepare('INSERT OR IGNORE INTO note_revisions(id,owner_id,page_id,page_version,snapshot,saved_at,reason) VALUES(?1,?2,?3,?4,?5,?6,?7)').bind(t+'-'+crypto.randomUUID(),owner,p.id,p.version,JSON.stringify(p),t,reason));
@@ -89,7 +90,7 @@ export function noteStore(db,owner){
     else await checkSection(after.section_id);
    }else await checkSection(after.section_id);
    await links(after);
-   const imageIds=clean.doc.content.filter(n=>n.type==='screenshot').map(n=>n.attrs.image_id);if(imageIds.length){const found=(await db.prepare('SELECT id FROM note_images WHERE owner_id=?1 AND id IN(SELECT value FROM json_each(?2))').bind(owner,JSON.stringify(imageIds)).all()).results;if(new Set(found.map(x=>x.id)).size!==new Set(imageIds).size)throw Error('Screenshot not found in this workspace.');}
+   const imageIds=attachedImages=[...new Set(clean.doc.content.filter(n=>n.type==='screenshot').map(n=>n.attrs.image_id))];if(imageIds.length){const found=(await db.prepare('SELECT id FROM note_images WHERE owner_id=?1 AND id IN(SELECT value FROM json_each(?2))').bind(owner,JSON.stringify(imageIds)).all()).results;if(new Set(found.map(x=>x.id)).size!==new Set(imageIds).size)throw Error('Screenshot not found in this workspace.');}
    const entries=meetingEntries(clean.doc,after.id);for(const entry of [...new Map(entries.map(e=>[JSON.stringify([e.metadata.project_id,e.metadata.workstream_id]),e])).values()])await links(entry.metadata);
 
    const collisions=(await db.prepare('SELECT id FROM note_meetings WHERE owner_id=?1 AND page_id<>?2 AND id IN(SELECT value FROM json_each(?3))').bind(owner,after.id,JSON.stringify(entries.map(e=>e.id))).all()).results;if(collisions.length)throw Error('Meeting anchor already belongs to another page.');
@@ -108,7 +109,7 @@ export function noteStore(db,owner){
   if(connectorUpdate)Object.assign(record,{title:after.title,section_id:after.section_id,archived:!!after.archived});
   // Only a digest is persisted for retries: do not copy note text into operation records.
 
-  stmts.unshift(db.prepare('INSERT INTO operations(owner_id,operation_id,fingerprint,result_json) VALUES(?1,?2,?3,?4)').bind(owner,op,digest,JSON.stringify(result)));
+  stmts.unshift(db.prepare('INSERT INTO operations(owner_id,operation_id,fingerprint,result_json) VALUES(?1,?2,?3,CASE WHEN (SELECT COUNT(*) FROM note_images WHERE owner_id=?1 AND id IN(SELECT value FROM json_each(?5)))=json_array_length(?5) THEN ?4 ELSE NULL END)').bind(owner,op,digest,JSON.stringify(result),JSON.stringify(attachedImages)));
   stmts.push(db.prepare('INSERT INTO audit_events(owner_id,entity_type,entity_id,action,actor,at,after_json,operation_id) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)').bind(owner,entity,after.id,requestedKind,actor,t,JSON.stringify(record),op));
   if(entity==='note')stmts.push(db.prepare(`DELETE FROM note_blobs WHERE owner_id=?1 AND created_at<strftime('%Y-%m-%dT%H:%M:%fZ','now','-10 minutes') AND id NOT IN (SELECT j.value FROM note_pages p,json_each(p.doc_json,'$.doc') j WHERE p.owner_id=?1 UNION SELECT j.value FROM note_pages p,json_each(p.doc_json,'$.text') j WHERE p.owner_id=?1 UNION SELECT j.value FROM note_revisions r,json_each(json_extract(r.snapshot,'$.doc_json'),'$.doc') j WHERE r.owner_id=?1 UNION SELECT j.value FROM note_revisions r,json_each(json_extract(r.snapshot,'$.doc_json'),'$.text') j WHERE r.owner_id=?1 UNION SELECT j.value FROM note_meetings m,json_each(m.text_refs) j WHERE m.owner_id=?1)`).bind(owner));
   if(connectorUpdate)stmts.push(db.prepare('SELECT id,version,updated_at,title,section_id,archived FROM note_pages WHERE owner_id=?1 AND id=?2').bind(owner,after.id));

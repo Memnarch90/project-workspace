@@ -29,6 +29,14 @@ const risks=[
  {project:'garden',title:'Shared tools are unavailable',score:6,level:'Medium',body:'The first planting session depends on a fictional tool loan.',mitigation:'Confirm the loan early and prepare a smaller hand-tool plan.'},
  {project:'podcast',title:'Room noise affects the pilot',score:4,level:'Low',body:'A noisy recording space could require a second session.',mitigation:'Listen to the sound test before booking the pilot recording.'}
 ];
+const journeys=[
+ {project:'garden',title:'Example depot to demonstration garden',meta:'2026-11-23 · Completed · 14 miles',body:'Transport tools for the fictional planting session. Unclaimed. Linked to a site visit.'},
+ {project:'podcast',title:'Example studio to practice venue',meta:'2026-11-25 · Booked · 8 miles',body:'Check the room before recording. Example journey with no reimbursement rate set.'}
+];
+const learning=[
+ {project:'podcast',title:'Introductory sound editing',meta:'2026-11-23 · Completed · 2.5 CPD hours',body:'Fictional workshop on editing spoken audio.'},
+ {project:'garden',title:journeys[0].title,meta:'2026-11-23 · Completed · Site visit from Travel',body:'This activity is displayed from the example journey. It has no separate CPD hours.'}
+];
 const articles=[
  {title:'A useful weekly review',category:'Planning',body:'Look at completed work, open commitments and the next milestone. Choose a small set of next actions instead of moving everything into today.\n\nIllustrative guidance written for this showcase.'},
  {title:'Keep meeting actions findable',category:'Notes',body:'Record the decision, the action and the owner together. Link the action to the project and revisit it at the next review.\n\nThis fictional article demonstrates a reference library, not a connected AI service.'},
@@ -38,7 +46,7 @@ let tasks=structuredClone(initialTasks),view='dashboard';
 const $=id=>document.getElementById(id);
 const escapeHTML=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const projectName=id=>projects.find(p=>p.id===id)?.name||'General';
-const labels={dashboard:['Dashboard','A CLEARER PICTURE'],day:['My Day','A LITTLE FOCUS'],plan:['Project Plan','THE WORK AHEAD'],notes:['Notes & meetings','KEEP THE CONTEXT'],risks:['Risk Log','NOTICE IT EARLY'],knowledge:['Internal Knowledge','KEEP WHAT YOU LEARN']};
+const labels={dashboard:['Dashboard','A CLEARER PICTURE'],day:['My Day','A LITTLE FOCUS'],plan:['Project Plan','THE WORK AHEAD'],notes:['Notes & meetings','KEEP THE CONTEXT'],risks:['Risk Log','NOTICE IT EARLY'],knowledge:['Internal Knowledge','KEEP WHAT YOU LEARN'],travel:['Travel & Mileage','JOURNEYS AND CLAIMS'],cpd:['Learning & CPD','ACTIVITIES AND SITE VISITS']};
 function matches(record){const p=$('projectFilter').value,q=$('search').value.trim().toLowerCase();return (!p||record.project===p)&&(!q||[...Object.values(record),projectName(record.project)].join(' ').toLowerCase().includes(q));}
 function taskHTML(task){const status=task.done?'Complete':task.status;return `<div class="task ${task.done?'is-done':''}"><input type="checkbox" data-task="${task.id}" aria-label="Mark ${escapeHTML(task.title)} complete" ${task.done?'checked':''}><div class="task-main"><strong>${escapeHTML(task.title)}${task.milestone?' · Milestone':''}</strong><small>${escapeHTML(projectName(task.project))} · ${escapeHTML(task.owner)}</small></div><span class="pill ${task.done?'green':status==='Waiting'?'orange':''}">${escapeHTML(status)}</span><time class="task-date" datetime="${task.due}">${task.due}</time></div>`;}
 function taskList(rows){return rows.length?`<div class="task-list">${rows.map(taskHTML).join('')}</div>`:'<p class="empty">No example tasks match this view. Try another project or clear the search.</p>';}
@@ -57,6 +65,9 @@ function render(){
  }else if(view==='plan'){html='<p class="list-note">All example tasks, including milestones and completed work.</p>'+taskList(filtered);
  }else if(view==='notes'){const rows=notes.filter(matches);html='<p class="list-note">Open a note to see decisions, context and next actions.</p>'+(rows.map(noteHTML).join('')||'<p class="empty">No example notes match your filters.</p>');
  }else if(view==='risks'){const rows=risks.filter(matches);html='<p class="list-note">Fictional risks with simple scores and practical mitigations.</p>'+rows.map(r=>`<article class="risk-card"><span class="pill orange">${r.level} · Score ${r.score}</span><h3>${r.title}</h3><p>${projectName(r.project)} · ${r.body}</p><p><strong>Mitigation:</strong> ${r.mitigation}</p></article>`).join('');if(!rows.length)html+='<p class="empty">No example risks match your filters.</p>';
+ }else if(view==='travel'||view==='cpd'){
+  const records=(view==='travel'?journeys:learning).filter(matches);
+  html=records.map(noteHTML).join('')||'<p class="empty">No example records match these filters.</p>';
  }else{const q=$('search').value.trim().toLowerCase(),rows=articles.filter(a=>Object.values(a).join(' ').toLowerCase().includes(q));html='<p class="list-note">Fictional shared reference articles. This library is workspace-wide, so the project filter does not limit it.</p>'+rows.map(noteHTML).join('');if(!rows.length)html+='<p class="empty">No example articles match your search.</p>';}
  $('viewContent').innerHTML=html;
 }

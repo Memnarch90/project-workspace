@@ -103,7 +103,7 @@ test('a repeat-metadata failure does not block the project dashboard',async()=>{
  const src=readFileSync(new URL('../app.js',import.meta.url),'utf8');
  const load=src.slice(src.indexOf('let loadGeneration='),src.indexOf('async function loadProjects('));
  let rendered=false,message='';const state={};
- const context=vm.createContext({collectRisks:async()=>[],collectTodos:async()=>{throw Error('Temporary metadata failure');},state,Promise,Array,URLSearchParams,Error,api:async url=>{if(url==='/api/todos')throw Error('Temporary metadata failure');if(url==='/api/focus')return [];return {tasks:url.includes('view=all')?[{id:'project-task'}]:[],has_more:false};},render:()=>{rendered=true;},announce:text=>{message=text;}});
+ const context=vm.createContext({collectRisks:async()=>[],collectTodos:async()=>{throw Error('Temporary metadata failure');},state,Promise,Array,URLSearchParams,Error,api:async url=>{if(url==='/api/todos')throw Error('Temporary metadata failure');if(url==='/api/focus?details=1')return [];return {tasks:url.includes('view=all')?[{id:'project-task'}]:[],has_more:false};},render:()=>{rendered=true;},announce:text=>{message=text;}});
  vm.runInContext(load,context);await vm.runInContext('load()',context);
  assert.equal(rendered,true);assert.equal(state.rows.length,1);assert.equal(state.todoMeta.length,0);assert.match(message,/repeat details could not load/);
 });

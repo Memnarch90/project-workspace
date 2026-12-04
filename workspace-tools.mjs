@@ -1,3 +1,4 @@
+import {validateTravelLearning} from './travel-learning.mjs';
 import {SECTION_COLORS} from './note-layout-store.mjs';
 import {validateImage} from './notes.mjs';
 import {digest} from './note-storage.mjs';
@@ -8,6 +9,14 @@ import {projectInformation} from './project-information.mjs';
 const tables={projects:'id owner_id name description status version',workstreams:'id project_id name',tasks:'id owner_id project_id workstream_id title item_type action_status done previous_action_status priority due_date follow_up_date start_date created_on completed_on waiting_on notes assignee department milestone_id version review_flags archived updated_at',dependencies:'task_id prerequisite_id',task_focus:'owner_id task_id selected',todo_items:'task_id owner_id is_general frequency interval_count basis anchor_day scheduled_date next_task_id',workspace_documents:'owner_id id kind version body',risks:'id owner_id project_id workstream_id reference date_raised function assignee description issue_date likelihood impact mitigation status comments reviewed_on archived version updated_at'};
 Object.assign(tables,NOTE_TABLES,NOTE_EXTRA_TABLES);
 tables.project_information='owner_id id body';
+const newTables={
+ travel_entries:'owner_id id version date origin destination purpose miles rate status claimed idp_linked',
+ cpd_entries:'owner_id id version date title category hours status notes',
+ mileage_settings:'owner_id version currency default_rate',
+ task_focus_exclusions:'owner_id task_id day'
+};
+Object.assign(tables,newTables);
+const newTable=(table)=>Object.hasOwn(newTables,table);
 const text=(x,max=500)=>{if(typeof x!=='string'||x.length>max||x.includes('\0'))throw Error('Invalid text.');return x.trim();};
 export function workspaceTools(db,owner){
  const document=async (id,includeTaskNotes=false)=>{const r=await db.prepare('SELECT * FROM workspace_documents WHERE owner_id=?1 AND id=?2').bind(owner,id).first();if(!r)return null;
@@ -46,15 +55,15 @@ export function workspaceTools(db,owner){
   queries.push(db.prepare('SELECT COALESCE(MAX(seq),0) AS cursor FROM audit_events WHERE owner_id=?1').bind(owner));
   const results=await db.batch(queries),cursor=results.pop().results[0].cursor;
   const data=Object.fromEntries(Object.keys(tables).map((t,i)=>[t,results[i].results]));
-  const body={format:'project-workspace-backup',version:5,owner,created_at:new Date().toISOString(),cursor,data};
+  const body={format:'project-workspace-backup',version:6,owner,created_at:new Date().toISOString(),cursor,data};
   const bytes=new TextEncoder().encode(JSON.stringify(body));
   return {...body,sha256:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('')};
  }
  async function validateBackup(b){
   if(new TextEncoder().encode(JSON.stringify(b)).length>1500000)throw Error('Backup exceeds the 1.5 MB restore limit. Use administrator recovery for a larger workspace.');
-  if(b?.format!=='project-workspace-backup'||![1,2,3,4,5].includes(b.version)||b.owner!==owner)throw Error('Use a backup from this workspace and owner.');
+  if(b?.format!=='project-workspace-backup'||![1,2,3,4,5,6].includes(b.version)||b.owner!==owner)throw Error('Use a backup from this workspace and owner.');
   const {sha256,...body}=b;const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(body)))),v=>v.toString(16).padStart(2,'0')).join('');if(hash!==sha256)throw Error('Backup is damaged or has been edited.');
-  for(const [table,cols] of Object.entries(tables)){if(b.version<3&&table in NOTE_TABLES||b.version<4&&table in NOTE_EXTRA_TABLES||b.version<5&&table==='note_layout'||table==='project_information'&&!Object.hasOwn(b.data||{},table))continue;const rows=table==='risks'&&b.version===1&&!b.data?.risks?[]:b.data?.[table];if(!Array.isArray(rows)||rows.length>20000)throw Error('Invalid backup table.');for(const r of rows){if(Object.keys(r).sort().join(' ')!==cols.split(' ').sort().join(' ')||('owner_id'in r&&r.owner_id!==owner))throw Error('Invalid backup fields or owner.');if(Object.values(r).some(v=>typeof v==='object'&&v!==null))throw Error('Invalid backup values.');}}
+  for(const [table,cols] of Object.entries(tables)){if(b.version<6&&newTable(table)||b.version<3&&table in NOTE_TABLES||b.version<4&&table in NOTE_EXTRA_TABLES||b.version<5&&table==='note_layout'||table==='project_information'&&!Object.hasOwn(b.data||{},table))continue;const rows=table==='risks'&&b.version===1&&!b.data?.risks?[]:b.data?.[table];if(!Array.isArray(rows)||rows.length>20000)throw Error('Invalid backup table.');for(const r of rows){if(Object.keys(r).sort().join(' ')!==cols.split(' ').sort().join(' ')||('owner_id'in r&&r.owner_id!==owner))throw Error('Invalid backup fields or owner.');if(Object.values(r).some(v=>typeof v==='object'&&v!==null))throw Error('Invalid backup values.');}}
   if(b.version>=4){for(const blob of b.data.note_blobs){if(typeof blob.body!=='string'||new TextEncoder().encode(blob.body).length>32000||await digest(blob.body)!==blob.id)throw Error('Invalid page chunk.');}for(const image of b.data.note_images){validateImage(image.mime,image.data);if(!b.data.note_pages.some(p=>p.id===image.page_id))throw Error('Invalid screenshot page.');}}
   if(b.version>=5){const ids=new Set([...b.data.note_folders,...b.data.note_pages].map(n=>n.id));for(const r of b.data.note_layout)if(!ids.has(r.id)||!SECTION_COLORS.includes(r.color)||!Number.isFinite(r.rank)||r.rank<0||!Number.isInteger(r.version)||r.version<1)throw Error('Invalid note layout.');}
   if(b.version>=3){validateNoteBackup(b.data,owner);for(const table of Object.keys(NOTE_TABLES)){const foreign=await db.prepare(`SELECT id FROM ${table} WHERE owner_id<>?1 AND id IN(SELECT json_extract(value,'$.id') FROM json_each(?2)) LIMIT 1`).bind(owner,JSON.stringify(b.data[table])).first();if(foreign)throw Error('Note IDs belong to another owner.');}}
@@ -66,6 +75,22 @@ export function workspaceTools(db,owner){
   for(const t of b.data.tasks){validatePatch(Object.fromEntries(['title','project_id','workstream_id','item_type','action_status','priority','due_date','follow_up_date','start_date','waiting_on','notes','assignee','department','milestone_id'].map(k=>[k,t[k]])));if(t.project_id&&!projectIds.has(t.project_id)||t.workstream_id&&!streamIds.has(t.workstream_id)||t.milestone_id&&!taskIds.has(t.milestone_id)||![0,1].includes(t.done)||![0,1].includes(t.archived)||!Number.isInteger(t.version)||t.version<1)throw Error('Invalid backup task or link.');}
   for(const t of b.data.tasks){const flags=JSON.parse(t.review_flags);if(!Array.isArray(flags)||flags.some(f=>typeof f!=='string')||Boolean(t.done)!==(t.action_status==='Completed'))throw Error('Invalid backup status or source flags.');}
   for(const d of b.data.dependencies)if(!taskIds.has(d.task_id)||!taskIds.has(d.prerequisite_id))throw Error('Missing backup prerequisite.');
+  if(b.version>=6){
+   for(const [table,kind] of [['travel_entries','travel'],['cpd_entries','cpd']]){
+    for(const row of b.data[table]){
+     if(!text(row.id,100)||!Number.isInteger(row.version)||row.version<1||kind==='travel'&&![row.claimed,row.idp_linked].every(value=>value===0||value===1))throw Error('Invalid travel or CPD backup.');
+     validateTravelLearning(kind,kind==='travel'?{...row,claimed:!!row.claimed,idp_linked:!!row.idp_linked}:row);
+    }
+   }
+   if(b.data.mileage_settings.length>1)throw Error('Invalid mileage settings backup.');
+   for(const row of b.data.mileage_settings){
+    if(!/^[A-Z]{3}$/.test(row.currency)||!Number.isInteger(row.version)||row.version<1||
+       row.default_rate!==null&&(typeof row.default_rate!=='number'||row.default_rate<0||row.default_rate>1000000))throw Error('Invalid mileage settings backup.');
+   }
+   for(const row of b.data.task_focus_exclusions){
+    if(!taskIds.has(row.task_id)||typeof row.day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(row.day))throw Error('Invalid My Day backup.');
+   }
+  }
   for(const r of b.data.workstreams)if(!projectIds.has(r.project_id))throw Error('Missing backup project.');
   for(const r of [...b.data.task_focus,...b.data.todo_items])if(!taskIds.has(r.task_id)||r.next_task_id&&!taskIds.has(r.next_task_id))throw Error('Missing backup task.');
   for(const r of b.data.workspace_documents){if(!['task','template'].includes(r.kind)||r.kind==='task'&&!taskIds.has(r.id))throw Error('Invalid backup details.');const body=JSON.parse(r.body);validateDocument(r.kind,body);if(r.kind==='task'&&body.taskNotes!==undefined)validateTaskNotes(body.taskNotes);
@@ -123,12 +148,19 @@ export function workspaceTools(db,owner){
    stmts.push(db.prepare('UPDATE risks SET archived=1,version=version+1 WHERE owner_id=?1').bind(owner));
    stmts.push(db.prepare('DELETE FROM dependencies WHERE task_id IN(SELECT id FROM tasks WHERE owner_id=?1)').bind(owner));
    for(const table of ['task_focus','todo_items','workspace_documents'])stmts.push(db.prepare(`DELETE FROM ${table} WHERE owner_id=?1`).bind(owner));
+   if(input.backup.version>=6){
+    for(const table of Object.keys(newTables)){
+     const oldVersions=new Map(current.data[table].map(row=>[row.id??owner,row.version]));
+     for(const row of data[table])if('version' in row)row.version=Math.max(row.version,oldVersions.get(row.id??owner)||0)+1;
+     stmts.push(db.prepare('DELETE FROM '+table+' WHERE owner_id=?1').bind(owner));
+    }
+   }
    if(input.backup.version>=3){
     for(const table of ['note_folders','note_pages']){for(const r of data[table]){const old=current.data[table].find(c=>c.id===r.id);r.version=Math.max(r.version,old?.version||0)+1;}stmts.push(db.prepare(`UPDATE ${table} SET archived=1,version=version+1 WHERE owner_id=?1`).bind(owner));}
    }
    for(const [table,cols] of Object.entries(tables)){
-    if(input.backup.version<3&&table in NOTE_TABLES||input.backup.version<4&&table in NOTE_EXTRA_TABLES||input.backup.version<5&&table==='note_layout'||table==='project_information'&&!data[table])continue;
-    const columns=cols.split(' '),primary=table==='dependencies'?['task_id','prerequisite_id']:table==='task_focus'?['owner_id','task_id']:table==='todo_items'?['task_id']:['workspace_documents','note_blobs','note_meetings','note_layout','project_information'].includes(table)?['owner_id','id']:['id'];
+    if(input.backup.version<6&&newTable(table)||input.backup.version<3&&table in NOTE_TABLES||input.backup.version<4&&table in NOTE_EXTRA_TABLES||input.backup.version<5&&table==='note_layout'||table==='project_information'&&!data[table])continue;
+    const columns=cols.split(' '),primary=table==='dependencies'?['task_id','prerequisite_id']:(table==='task_focus'||table==='task_focus_exclusions')?['owner_id','task_id']:table==='mileage_settings'?['owner_id']:table==='todo_items'?['task_id']:['workspace_documents','note_blobs','note_meetings','note_layout','project_information','travel_entries','cpd_entries'].includes(table)?['owner_id','id']:['id'];
     const updates=columns.filter(c=>!primary.includes(c)).map(c=>`${c}=${c==='version'?`${table}.version+1`:'excluded.'+c}`);
     stmts.push(db.prepare(`INSERT INTO ${table}(${columns.join(',')}) SELECT ${columns.map(c=>`json_extract(value,'$.${c}')`).join(',')} FROM json_each(?1) WHERE 1 ON CONFLICT(${primary.join(',')}) DO ${updates.length?'UPDATE SET '+updates.join(','):'NOTHING'}`).bind(JSON.stringify(data[table])));
    }
