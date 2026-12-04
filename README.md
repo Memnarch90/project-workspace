@@ -31,6 +31,8 @@ Project Workspace brings daily tasks and longer projects together. See what need
 | **Case View** | Bring a project's tasks and supporting notes into one view. |
 | **People and Risk Log** | Link people to work and track risks with likelihood and impact. |
 | **Internal Knowledge** | Keep reference articles and review proposed updates. |
+| **Travel and mileage** | Record journeys, optional personal rates and export a plain Excel mileage log. |
+| **Learning and CPD** | Record learning hours and view linked site visits. |
 | **Excel export and backups** | Download project plans and keep recoverable workspace copies. |
 
 The public edition uses a standard system font and a **“Place your logo here”** placeholder. It starts empty; add your own projects when you are ready.
@@ -62,6 +64,10 @@ You can also download the source using GitHub's **Code → Download ZIP**, extra
 The hosted edition exposes an MCP server for clients supporting remote Streamable HTTP and OAuth. Start with read-only access and choose editing permissions only when needed.
 
 [Read the AI connection guide](docs/ai-connections.md) for server settings, consent, safe test prompts, troubleshooting and data-sharing implications. The local browser server is not itself an MCP endpoint.
+
+## Version 1.4 migration
+
+Existing hosted installations must apply `schema-v1.4.sql` to their own D1 database before deploying this release. Local startup initialises the updated schema. The neutral edition includes no employer-specific mileage rates or templates. Destructive MCP tools require a newly granted explicit deletion permission; never run a reset without the owner's direct confirmation. External backups and provider retention are outside the reset scope.
 
 ## Your data
 
