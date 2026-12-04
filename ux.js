@@ -52,7 +52,7 @@ const taskListViews=['todo','plan','dashboard','day'];
 function taskColumnHeaders(){
  return '<div class="task-column-headings aligned-task-columns"><span></span><span>Task</span><span>Owner</span><span>Status</span><span>Due date</span><span>Actions</span></div>';
 }
-function myDayMenuAction(t){const selected=state.focus.includes(t.id);if(state.view==='day'&&!t.done&&t.due_date===today()&&!selected)return '<span class="sub">Shown automatically because it is due today</span>';return !t.done||selected?`<button data-focus="${esc(t.id)}" aria-pressed="${selected}" ${!state.canWrite?'disabled':''}>${selected?'Remove from My Day':'Add to My Day'}</button>`:'';}
+function myDayMenuAction(t){const selected=inMyDay(t,today());return !t.done||selected?`<button data-focus="${esc(t.id)}" aria-pressed="${selected}" ${!state.canWrite?'disabled':''}>${selected?'Remove from My Day':'Add to My Day'}</button>`:'';}
 function quickTaskField(t,field,content,className=''){
  const label={title:'title',assignee:'owner',due_date:'due date',action_status:'status'}[field];
  return `<span class="task-quick-cell" data-quick-cell><button type="button" class="task-quick-value ${className}" data-quick-field="${field}" data-quick-task="${esc(t.id)}" aria-label="${field==='title'?'Rename task':'Edit '+label}: ${esc(t.title)}" title="${field==='title'?'Rename task':'Edit '+label}" ${!state.canWrite?'disabled':''}>${content}</button></span>`;
@@ -145,8 +145,8 @@ function compactTaskRow(t,todo=false){
  const owner=esc(t.assignee||'No Owner');
  const due=esc(t.due_date||'No Due Date');
  const status=quick?quickTaskField(t,'action_status',esc(t.action_status),'status-badge '+keys[t.action_status])+(isOverdue(t)?'<span class="status-badge blocked">Overdue</span>':''):badge(t);
- const selected=state.focus.includes(t.id);
- const focus=todo?`<button class="todo-focus" data-focus="${taskId}" aria-pressed="${selected}" aria-label="${selected?'Remove from':'Add to'} My Day: ${esc(t.title)}" ${!state.canWrite?'disabled':''}>${workspaceIcon('pin')}</button>`:'';
+ const selected=inMyDay(t,today());
+ const focus=(!t.done||selected)?`<button class="todo-focus" data-focus="${taskId}" aria-pressed="${selected}" aria-label="${selected?'Remove from':'Add to'} My Day: ${esc(t.title)}" ${!state.canWrite?'disabled':''}>${workspaceIcon('pin')}</button>`:'';
  return `<article class="row compact-row ${quick?'aligned-task-row':''} ${todo?'todo-task-row':''} ${readOnly?'review-row':''}">
  ${!readOnly?`<input type="checkbox" data-complete="${taskId}" aria-label="Complete ${esc(t.title)}" ${t.done?'checked':''} ${!state.canWrite||t.paused?'disabled':''}>`:''}
  <div class="task-main">${name}
@@ -387,7 +387,7 @@ const inlineStepDetails=new WeakMap();
 function showInlineSteps(panel,detail){
  inlineStepDetails.set(panel,detail);
  const steps=detail?.body.checklist||[];
- panel.innerHTML=`<ul>${steps.map(step=>`<li><label><input type="checkbox" data-inline-step="${esc(step.id)}" ${step.done?'checked':''} ${state.canWrite?'':'disabled'}> ${esc(step.text)}</label></li>`).join('')}</ul>`
+ panel.innerHTML=`<ul>${steps.map(step=>`<li><label><input type="checkbox" data-inline-step="${esc(step.id)}" ${step.done?'checked':''} ${state.canWrite?'':'disabled'}> ${esc(step.text)}</label>${state.canWrite?`<button type="button" data-remove-inline-step="${esc(step.id)}" aria-label="Remove step">×</button>`:''}</li>`).join('')}</ul>`
  + (state.canWrite?`<form data-inline-step-form><label class="sr-only" for="${panel.id}-new">New step</label><input id="${panel.id}-new" name="step" placeholder="New step" maxlength="500" required><button type="submit">Add</button></form>`:steps.length?'':'<p>No steps yet.</p>')
  + '<p class="inline-step-error" role="status"></p>';
 }
@@ -422,6 +422,7 @@ async function saveInlineSteps(panel,change){
 document.addEventListener('click',async event=>{
  const button=event.target.closest('button');
  if(!button)return;
+ if(button.dataset.removeInlineStep){await saveInlineSteps(button.closest('[data-inline-steps]'),steps=>{const i=steps.findIndex(s=>s.id===button.dataset.removeInlineStep);if(i>=0)steps.splice(i,1);});return;}
  if(button.dataset.taskNotes){
   button.disabled=true;
   try{await openTaskNotes(button.dataset.taskNotes);$('toolsDialog').dataset.caseNoteDialog='true';if(button.hasAttribute('data-case-note-add'))$('taskNoteForm')?.elements.text.focus();}catch(error){announce(error.message);}finally{button.disabled=false;}
