@@ -229,7 +229,7 @@ export function workspace(db,owner,{today=ukToday}={}){
    const rows=(await db.prepare('SELECT ti.*,t.title,t.done,t.due_date,t.version FROM todo_items ti JOIN tasks t ON t.id=ti.task_id WHERE ti.owner_id=?1 AND t.owner_id=?1 AND t.archived=0 ORDER BY t.done,t.due_date,t.id LIMIT 1001').bind(owner).all()).results;
    if(rows.length>1000)throw Error('To do history exceeds 1000 items. Archive older completed items.');return rows;
   },
-  focus:async()=> (await db.prepare('SELECT f.task_id FROM task_focus f JOIN tasks t ON t.id=f.task_id WHERE f.owner_id=?1 AND t.owner_id=?1 AND t.archived=0 AND f.selected=1').bind(owner).all()).results.map(r=>r.task_id),
+  focus:async()=> {const rows=(await db.prepare('SELECT f.task_id,f.selected FROM task_focus f JOIN tasks t ON t.id=f.task_id WHERE f.owner_id=?1 AND t.owner_id=?1 AND t.archived=0').bind(owner).all()).results;return {selected:rows.filter(r=>r.selected).map(r=>r.task_id),excluded:rows.filter(r=>!r.selected).map(r=>r.task_id)};},
   exportPlan:async projectId=>{
    const rows=(await db.prepare(`SELECT t.*,p.name AS project,w.name AS workstream FROM tasks t LEFT JOIN projects p ON p.id=t.project_id LEFT JOIN workstreams w ON w.id=t.workstream_id WHERE t.owner_id=?1 AND t.archived=0 AND NOT EXISTS(SELECT 1 FROM todo_items ti WHERE ti.task_id=t.id AND ti.is_general=1)${projectId?' AND t.project_id=?2':''} ORDER BY p.name,w.name,t.id LIMIT 10001`).bind(...(projectId?[owner,projectId]:[owner])).all()).results;
    if(rows.length>10000)throw Error('Export exceeds 10000 items. Select a smaller project.');
