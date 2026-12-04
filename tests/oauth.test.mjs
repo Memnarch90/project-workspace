@@ -16,7 +16,7 @@ test('workspace Worker OAuth, D1, MCP and browser API with synthetic data',async
       const q=new URLSearchParams({client_id:oauthClient.client_id,redirect_uri:redirectURI,response_type:'code',scope:['mcp:read',...(write?['workspace:write']:[]),...(notes?['notes:write']:[])].join(' '),state:'qa-state',resource:base,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'});
       const consent=await request('/authorize?'+q); assert.equal(consent.status,200); const body=await consent.text(); assert.ok(!body.includes('<script>alert'));
       if(redirectURI!==base+'/app/callback'){
-        assert.equal((body.match(/type="checkbox"/g)||[]).length,1);
+        assert.equal((body.match(/type="checkbox"/g)||[]).length,4);
         assert.match(body,/type="radio" name="access" value="read" checked/);
         assert.match(body,/type="radio" name="access" value="limited"/);
         assert.match(body,/type="checkbox" name="project_information" value="yes">/);
@@ -83,11 +83,11 @@ test('workspace Worker OAuth, D1, MCP and browser API with synthetic data',async
       return {status:response.status,body:await response.json()};
     };
     let result=await rpc('tools/list',{});
-    assert.deepEqual(result.body.result.tools.map(t=>t.name),['find_people','get_person','list_projects','get_project','list_workstreams','project_summary','find_tasks','list_notebooks','search_notes','search_meetings','get_meeting','get_note','get_note_screenshot','get_task','changes_since']);
+    assert.deepEqual(result.body.result.tools.map(t=>t.name),['list_travel','list_cpd','find_people','get_person','list_projects','get_project','list_workstreams','project_summary','find_tasks','list_notebooks','search_notes','search_meetings','get_meeting','get_note','get_note_screenshot','get_task','changes_since']);
     result=await rpc('tools/call',{name:'create_task',arguments:{changes:{title:'Forbidden'},operation_id:'readonly-0001'}});assert.ok(result.body.error||result.body.result.isError);
     const writer=await flow('owner-fixture',false,false,true);
     const call=async(name,args={})=>{const result=await rpc('tools/call',{name,arguments:args},writer.access_token);assert.equal(result.status,200);assert.ok(!result.body.result.isError,JSON.stringify(result.body.result));return JSON.parse(result.body.result.content[0].text);};
-    result=await rpc('tools/list',{},writer.access_token);assert.equal(result.body.result.tools.length,28);
+    result=await rpc('tools/list',{},writer.access_token);assert.equal(result.body.result.tools.length,33);
     assert.ok(result.body.result.tools.some(tool=>tool.name==='update_project'));
     const noteWrite=async(kind,input,access=writer.access_token,format='note-colours-v3')=>{const r=await request('/api/write',{method:'POST',headers:{Authorization:'Bearer '+access,Origin:base,'Content-Type':'application/json','X-Workspace-Notes':format},body:JSON.stringify({kind,input,operation_id:crypto.randomUUID()})});return {status:r.status,body:await r.json()};};
     const notebook=await noteWrite('save_note_folder',{kind:'notebook',title:'QA notebook'});assert.equal(notebook.status,200);
@@ -106,7 +106,7 @@ test('workspace Worker OAuth, D1, MCP and browser API with synthetic data',async
     const noteClient=await (await request('/oauth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_name:'Notes scope QA',redirect_uris:['http://localhost:3333/callback'],token_endpoint_auth_method:'none',grant_types:['authorization_code','refresh_token'],response_types:['code']})})).json();
     const noteOnly=await flow('owner-fixture',false,false,false,false,noteClient,'http://localhost:3333/callback',true);
     const toolsNoteOnly=(await rpc('tools/list',{},noteOnly.access_token)).body.result.tools;
-    assert.equal(toolsNoteOnly.length,20);assert.ok(toolsNoteOnly.some(t=>t.name==='create_meeting'));assert.ok(!toolsNoteOnly.some(t=>t.name==='create_task'));
+    assert.equal(toolsNoteOnly.length,22);assert.ok(toolsNoteOnly.some(t=>t.name==='create_meeting'));assert.ok(!toolsNoteOnly.some(t=>t.name==='create_task'));
     const noteCall=async(name,args)=>{const r=await rpc('tools/call',{name,arguments:args},noteOnly.access_token);assert.equal(r.status,200);assert.ok(!r.body.error&&!r.body.result.isError,JSON.stringify(r.body));return JSON.parse(r.body.result.content[0].text);};
     const toolInput={section_id:section.body.record.id,title:'MCP created page',text:'Exact original passage',operation_id:'mcp-note-create-001'};
     const toolPage=await noteCall('create_note',toolInput);assert.deepEqual(await noteCall('create_note',toolInput),toolPage);
@@ -116,11 +116,11 @@ test('workspace Worker OAuth, D1, MCP and browser API with synthetic data',async
     const meetingViaTool=await rpc('tools/call',{name:'get_meeting',arguments:{meeting_id:toolMeeting.meeting_id}},noteOnly.access_token);assert.equal(JSON.parse(meetingViaTool.body.result.content[0].text).metadata.topic,'MCP meeting');
     for(const access of [writer.access_token,token.access_token,renewedRead.access_token]){const forbidden=await rpc('tools/call',{name:'create_note',arguments:toolInput},access);assert.ok(forbidden.body.error||forbidden.body.result.isError);}
     const noteRenew=await (await request('/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',client_id:noteClient.client_id,refresh_token:noteOnly.refresh_token,resource:base})})).json();assert.ok(noteRenew.access_token);
-    assert.equal((await rpc('tools/list',{},noteRenew.access_token)).body.result.tools.length,20);
+    assert.equal((await rpc('tools/list',{},noteRenew.access_token)).body.result.tools.length,22);
     const declinedClient=await (await request('/oauth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_name:'Declined scopes QA',redirect_uris:['http://localhost:3333/callback'],token_endpoint_auth_method:'none',grant_types:['authorization_code'],response_types:['code']})})).json();
-    const noConsent=await flow('owner-fixture',false,false,false,false,declinedClient,'http://localhost:3333/callback',true,false);assert.equal((await rpc('tools/list',{},noConsent.access_token)).body.result.tools.length,15);
+    const noConsent=await flow('owner-fixture',false,false,false,false,declinedClient,'http://localhost:3333/callback',true,false);assert.equal((await rpc('tools/list',{},noConsent.access_token)).body.result.tools.length,17);
     const bothClient=await (await request('/oauth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_name:'Combined scopes QA',redirect_uris:['http://localhost:3333/callback'],token_endpoint_auth_method:'none',grant_types:['authorization_code'],response_types:['code']})})).json();
-    const both=await flow('owner-fixture',false,false,true,true,bothClient,'http://localhost:3333/callback',true);assert.equal((await rpc('tools/list',{},both.access_token)).body.result.tools.length,33);
+    const both=await flow('owner-fixture',false,false,true,true,bothClient,'http://localhost:3333/callback',true);assert.equal((await rpc('tools/list',{},both.access_token)).body.result.tools.length,38);
 
 
     const staleClient=await request('/api/write',{method:'POST',headers:{Authorization:'Bearer '+writer.access_token,Origin:base,'Content-Type':'application/json'},body:JSON.stringify({kind:'save_note',input:{id:page.body.record.id,expected_version:1,doc:{type:'doc',content:[{type:'paragraph'}]}},operation_id:crypto.randomUUID()})});assert.equal(staleClient.status,409);assert.match((await staleClient.json()).error,/Refresh/);
@@ -296,7 +296,11 @@ test('workspace Worker OAuth, D1, MCP and browser API with synthetic data',async
     const backup=await getAPI('/api/backup');
     await call('update_task',{task_id:task.id,expected_version:2,changes:{title:'Changed before restore'},operation_id:'worker-change-before-restore'});
     const cursor=(await getAPI('/api/revision')).cursor;
-    const restored=await writeAPI('restore_backup',{backup,expected_cursor:cursor},'worker-restore-001');
+    const restoreBody=JSON.stringify({kind:'restore_backup',input:{backup,expected_cursor:cursor},operation_id:'worker-restore-001'});
+    assert.equal((await request('/api/write',{method:'POST',headers:writerHeaders,body:restoreBody})).status,403);
+    const restoreResponse=await request('/api/write',{method:'POST',headers:{Cookie:secondBrowser,Origin:base,'Content-Type':'application/json'},body:restoreBody});
+    assert.equal(restoreResponse.status,200,await restoreResponse.clone().text());
+    const restored=await restoreResponse.json();
     assert.equal((await call('get_task',{task_id:task.id})).title,'Synthetic task');
     assert.equal((await getAPI('/api/recoveries'))[0].id,restored.record.recovery_id);
     const recovery=await getAPI('/api/recovery?id='+restored.record.recovery_id);
@@ -411,5 +415,25 @@ test('workspace Worker OAuth, D1, MCP and browser API with synthetic data',async
     assert.equal(archived.record.archived,true);
     assert.equal((await knowledgeCall('find_people',{query:'vendor'})).items.length,0);
     assert.equal((await knowledgeCall('get_person',{person_id:person.id})).person.archived,true);
+    const resetClient=await (await request('/oauth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_name:'Reset QA',redirect_uris:['http://localhost:3337/callback'],token_endpoint_auth_method:'none',grant_types:['authorization_code'],response_types:['code']})})).json();
+    const resetToken=await flow('owner-fixture',false,false,true,true,resetClient,'http://localhost:3337/callback',false,false,false,false,{access:'full',reset_access:'yes',destructive_access:'yes',knowledge_approval:'yes'});
+    const resetAccess=resetToken.access_token;
+    const resetTools=(await rpc('tools/list',{},resetAccess)).body.result.tools;
+    assert.ok(resetTools.some(tool=>tool.name==='wipe_workspace'&&tool.annotations.destructiveHint));
+    assert.ok(resetTools.some(tool=>tool.name==='delete_content'));
+    assert.ok(resetTools.some(tool=>tool.name==='approve_knowledge'));
+    assert.ok(!(await rpc('tools/list',{},knowledgeToken.access_token)).body.result.tools.some(tool=>['wipe_workspace','delete_content','approve_knowledge'].includes(tool.name)));
+    const resetCall=async(name,arguments_)=> (await rpc('tools/call',{name,arguments:arguments_},resetAccess)).body.result;
+    const args={operation_id:'synthetic-reset-001'};
+    const preview=JSON.parse((await resetCall('preview_workspace_reset',args)).content[0].text);
+    assert.ok(preview.counts.tasks>0);assert.equal(preview.approved,false);
+    assert.equal((await resetCall('wipe_workspace',args)).isError,true);
+    const resetApproval={method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({...args,confirmation:'RESET WORKSPACE'})};
+    assert.equal((await request('/api/reset-approval',{...resetApproval,headers:{...resetApproval.headers,Authorization:'Bearer '+resetAccess}})).status,403);
+    assert.equal((await request('/api/reset-approval',{...resetApproval,headers:{...resetApproval.headers,Cookie:secondBrowser}})).status,200);
+    const wiped=JSON.parse((await resetCall('wipe_workspace',args)).content[0].text);
+    assert.equal(wiped.reset,true);
+    assert.equal(JSON.parse((await resetCall('wipe_workspace',args)).content[0].text).replayed,true);
+    assert.deepEqual(await (await request('/api/projects',{headers:{Cookie:secondBrowser}})).json(),[]);
   }finally{await worker.stop();}
 });

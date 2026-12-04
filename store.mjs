@@ -163,6 +163,7 @@ export function workspace(db,owner,{today=ukToday}={}){
    if(before?.notes&&!after.notes){
     stmts.push(db.prepare("UPDATE workspace_documents SET body=json_remove(body,'$.legacyNoteDate'),version=version+1 WHERE owner_id=?1 AND id=?2 AND json_type(body,'$.legacyNoteDate') IS NOT NULL").bind(owner,after.id));
    }
+   if(before&&before.due_date!==after.due_date)stmts.push(db.prepare('DELETE FROM task_focus_exclusions WHERE owner_id=?1 AND task_id=?2').bind(owner,after.id));
    if((kind==='create_task'||kind==='create_todo')&&input.add_to_my_day===true)
     stmts.push(db.prepare('INSERT INTO task_focus(owner_id,task_id,selected) VALUES(?1,?2,1)').bind(owner,after.id));
    let rule=todo?{frequency:todo.frequency,interval:todo.interval_count,basis:todo.basis,anchor_day:todo.anchor_day}:null;
@@ -189,10 +190,13 @@ export function workspace(db,owner,{today=ukToday}={}){
     stmts.push(db.prepare("INSERT INTO audit_events(owner_id,entity_type,entity_id,action,actor,at,before_json,after_json,operation_id) VALUES(?1,'task',?2,'repeat_created',?3,?4,NULL,?5,?6)").bind(owner,next.id,actor,now(),json(next),op));
    }
   }else if(kind==='set_focus'){
-   await ownedTask(input.task_id);
+   const task=await ownedTask(input.task_id);
    if(typeof input.selected!=='boolean')throw Error('selected must be true or false.');
    entity='focus';after={task_id:input.task_id,selected:input.selected};
    stmts.push(db.prepare('INSERT INTO task_focus(owner_id,task_id,selected) VALUES(?1,?2,?3) ON CONFLICT(owner_id,task_id) DO UPDATE SET selected=excluded.selected').bind(owner,input.task_id,Number(input.selected)));
+   stmts.push(input.selected||task.due_date!==today()
+    ?db.prepare('DELETE FROM task_focus_exclusions WHERE owner_id=?1 AND task_id=?2').bind(owner,input.task_id)
+    :db.prepare('INSERT INTO task_focus_exclusions(owner_id,task_id,day) VALUES(?1,?2,?3) ON CONFLICT(owner_id,task_id) DO UPDATE SET day=excluded.day').bind(owner,input.task_id,today()));
   }else if(kind==='unlink_dependency'){
    await ownedTask(input.task_id);await ownedTask(input.prerequisite_id);
    before={task_id:input.task_id,prerequisite_id:input.prerequisite_id,linked:true};after={...before,linked:false};entity='dependency';
@@ -230,6 +234,7 @@ export function workspace(db,owner,{today=ukToday}={}){
    if(rows.length>1000)throw Error('To do history exceeds 1000 items. Archive older completed items.');return rows;
   },
   focus:async()=> (await db.prepare('SELECT f.task_id FROM task_focus f JOIN tasks t ON t.id=f.task_id WHERE f.owner_id=?1 AND t.owner_id=?1 AND t.archived=0 AND f.selected=1').bind(owner).all()).results.map(r=>r.task_id),
+  focusExclusions:async()=> (await db.prepare('SELECT x.task_id FROM task_focus_exclusions x JOIN tasks t ON t.id=x.task_id WHERE x.owner_id=?1 AND t.owner_id=?1 AND t.archived=0 AND x.day=?2').bind(owner,today()).all()).results.map(r=>r.task_id),
   exportPlan:async projectId=>{
    const rows=(await db.prepare(`SELECT t.*,p.name AS project,w.name AS workstream FROM tasks t LEFT JOIN projects p ON p.id=t.project_id LEFT JOIN workstreams w ON w.id=t.workstream_id WHERE t.owner_id=?1 AND t.archived=0 AND NOT EXISTS(SELECT 1 FROM todo_items ti WHERE ti.task_id=t.id AND ti.is_general=1)${projectId?' AND t.project_id=?2':''} ORDER BY p.name,w.name,t.id LIMIT 10001`).bind(...(projectId?[owner,projectId]:[owner])).all()).results;
    if(rows.length>10000)throw Error('Export exceeds 10000 items. Select a smaller project.');
@@ -257,6 +262,10 @@ export function workspace(db,owner,{today=ukToday}={}){
    if(status){if(!STATUSES.includes(status))throw Error('Unsupported status.');conditions.push('t.action_status=?');args.push(status);}
    if(query){requireText(query,180,'query');conditions.push("t.title LIKE ? ESCAPE '\\'");args.push('%'+query.replace(/[\\%_]/g,'\\$&')+'%');}
    if(view==='active')conditions.push('t.done=0');
+   else if(view==='my_day'){
+    conditions.push('t.done=0 AND (EXISTS(SELECT 1 FROM task_focus f WHERE f.owner_id=t.owner_id AND f.task_id=t.id AND f.selected=1) OR (t.due_date=? AND NOT EXISTS(SELECT 1 FROM task_focus_exclusions x WHERE x.owner_id=t.owner_id AND x.task_id=t.id AND x.day=t.due_date)))');
+    args.push(today());
+   }
    else if(view==='completed')conditions.push('t.done=1');
    else if(view==='waiting')conditions.push("t.done=0 AND t.action_status IN ('Waiting','Blocked')");
    else if(view==='milestones')conditions.push("t.item_type='Milestone'");

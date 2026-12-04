@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const state={projects:[],streams:[],rows:[],focus:[],view:'dashboard',current:null,busy:false,canWrite:false,status:'',todoMeta:[],todoFilter:'open',timelineOffset:0,todoCurrent:null};
+const state={projects:[],streams:[],rows:[],focus:[],excluded:[],view:'dashboard',current:null,busy:false,canWrite:false,status:'',todoMeta:[],todoFilter:'open',timelineOffset:0,todoCurrent:null};
 const node=(tag,text,className)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(className)el.className=className;return el;};
 let signingIn=false;
 const writeAttempts=new RetryWrites();
@@ -54,7 +54,7 @@ const announce=text=>$('message').textContent=text;
 const statuses=['Completed','In Progress','Waiting','Blocked','Not Started'];
 const keys={'Completed':'complete','In Progress':'progress','Waiting':'waiting','Blocked':'blocked','Not Started':'idle'};
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-const inMyDay=(task,day)=>!task.done&&(task.due_date===day||state.focus.includes(task.id));
+const inMyDay=(task,day)=>!task.done&&(state.focus.includes(task.id)||(task.due_date===day&&!state.excluded.includes(task.id)));
 const isOverdue=t=>!t.done&&t.due_date&&t.due_date<today();
 const selectedRows=()=>scopedRows(state.rows,state.view,$('project').value,state.dayProject||'',$('query').value,activeWorkstream());
 const badge=t=>`<span class="status-badge ${keys[t.action_status]}">${esc(t.action_status)}</span>${isOverdue(t)?'<span class="status-badge blocked">Overdue</span>':''}`;
@@ -82,7 +82,7 @@ function renderBase(){
  $('newProjectTop').hidden=!state.canWrite||!['dashboard','plan','case'].includes(state.view);
  if(renderTools())return;
  const rows=selectedRows().filter(t=>state.view==='day'||!t.is_todo),project=state.projects.find(p=>p.id===$('project').value),names={dashboard:'Dashboard',day:'My Day',plan:'Project Plan',case:'Case View',waiting:'Waiting',completed:'Completed',next:'Ready to Work',todo:'To Do',timeline:'Timeline',export:'Export Project'};
- $('workspaceTitle').textContent=state.view==='todo'?'General Tasks':state.view==='day'?'My Day':project?.name||'All Projects';$('viewTitle').textContent=names[state.view];
+ $('workspaceTitle').textContent=state.view==='todo'?'To Do':state.view==='day'?'My Day':project?.name||'All Projects';$('viewTitle').textContent=names[state.view];
  $('viewDescription').textContent=({dashboard:'Your work, at a glance',day:'Pinned work and open items due today (UK time)',plan:'Tasks, owners and dates in one place',case:'',next:'Tasks whose prerequisites are complete',waiting:'Waiting and blocked work',completed:'Completed tasks and milestones',todo:'Simple tasks and repeating work',timeline:'Your project plan over the coming weeks',export:'Download a full project plan to Excel'})[state.view];
  document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===state.view)));
  $('planFilterWrap').hidden=state.view!=='plan';$('completionFilterWrap').hidden=state.view!=='plan';$('exportPanel').hidden=state.view!=='export';$('projectFilterWrap').hidden=['todo','day'].includes(state.view);$('dayProjectWrap').hidden=state.view!=='day';$('newTask').hidden=['export','todo','case'].includes(state.view);document.querySelector('.filters .search').hidden=state.view==='export';const day=today();$('dayCount').textContent=state.rows.filter(t=>inMyDay(t,day)).length||'';
@@ -108,8 +108,8 @@ async function load(){
  const generation=++loadGeneration;
  try{
   const collect=async view=>{const rows=[];let after='';do{const r=await api('/api/tasks?'+new URLSearchParams({view,limit:'50',after_id:after}));rows.push(...r.tasks);if(!r.has_more)return rows;announce('Loading workspace: '+rows.length+' items…');after=r.next_after_id;if(rows.length>=10000)throw Error('Workspace exceeds 10000 items; narrow the project scope.');}while(true);};
-  const [rows,focus,todoMeta,riskData]=await Promise.all([collect('all'),api('/api/focus'),collectTodos().catch(error=>({error:error.message})),collectRisks().catch(error=>({error:error.message}))]);
-  if(generation!==loadGeneration)return;state.risks=Array.isArray(riskData)?riskData:[];state.riskError=riskData.error||'';state.rows=rows;state.focus=focus;state.todoMeta=Array.isArray(todoMeta)?todoMeta:[];state.nextIds=rows.filter(t=>t.ready&&!t.paused).map(t=>t.id);render();announce(todoMeta.error?'Task lists loaded, but repeat details could not load. Open a task to check its repeat settings.':'');
+  const [rows,focus,todoMeta,riskData]=await Promise.all([collect('all'),api('/api/focus?details=1'),collectTodos().catch(error=>({error:error.message})),collectRisks().catch(error=>({error:error.message}))]);
+  if(generation!==loadGeneration)return;state.risks=Array.isArray(riskData)?riskData:[];state.riskError=riskData.error||'';state.rows=rows;state.focus=Array.isArray(focus)?focus:focus.selected;state.excluded=focus.excluded||[];state.todoMeta=Array.isArray(todoMeta)?todoMeta:[];state.nextIds=rows.filter(t=>t.ready&&!t.paused).map(t=>t.id);render();announce(todoMeta.error?'Task lists loaded, but repeat details could not load. Open a task to check its repeat settings.':'');
  }catch(e){announce(e.message);}
 }
 async function loadProjects(){
@@ -222,7 +222,7 @@ $('content').addEventListener('click',async e=>{
  if(b.dataset.timeline){state.timelineOffset=b.dataset.timeline==='today'?0:state.timelineOffset+Number(b.dataset.timeline);render();return;}
  if(b.dataset.status){choosePreset(b.dataset.status==='Completed'?'done':'status',b.dataset.status);return;}
  if(b.hasAttribute('data-clear-status')){state.status='';render();return;}
- if(b.dataset.focus){b.disabled=true;try{const selected=!state.focus.includes(b.dataset.focus);await api('/api/write',{kind:'set_focus',input:{task_id:b.dataset.focus,selected},operation_id:crypto.randomUUID()});await load();const dueToday=state.rows.some(t=>t.id===b.dataset.focus&&!t.done&&t.due_date===today());announce(selected?'Added to My Day.':dueToday?'Unpinned. This item still shows in My Day because it is due today.':'Removed from My Day.');}catch(e){announce(e.message);b.disabled=!state.canWrite;}}
+ if(b.dataset.focus){b.disabled=true;try{const selected=!inMyDay(state.rows.find(t=>t.id===b.dataset.focus)||{},today());await api('/api/write',{kind:'set_focus',input:{task_id:b.dataset.focus,selected},operation_id:crypto.randomUUID()});await load();announce(selected?'Added to My Day.':'Removed from My Day.');}catch(e){announce(e.message);b.disabled=!state.canWrite;}}
 });
 $('content').addEventListener('change',async e=>{
  if(e.target.id==='todoFilter'){state.todoFilter=e.target.value;render();return;}

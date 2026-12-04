@@ -113,31 +113,43 @@ export function knowledge(db, owner) {
     if (old) return existing(old);
     if (version && (!live || (bot&&unpack(live).archived))) throw Error('Article not found.');
     if (version && live.version!==version) throw Error('Conflict: open the current article before proposing a new edit.');
-    await sql(`INSERT INTO knowledge_proposals(owner_id,id,article_id,expected_version,content,reason,proposed_by,proposed_at)
+    const at=new Date().toISOString();
+    const insert=sql(`INSERT INTO knowledge_proposals(owner_id,id,article_id,expected_version,content,reason,proposed_by,proposed_at)
       VALUES (?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT(owner_id,id) DO NOTHING`,
-    input.operation_id,articleId,version,content,input.reason,actor,new Date().toISOString()).run();
+    input.operation_id,articleId,version,content,input.reason,actor,at);
+    const audit=sql("INSERT INTO audit_events(owner_id,entity_type,entity_id,action,actor,at,after_json,operation_id) SELECT ?1,'knowledge',?2,'propose_knowledge',?3,?4,'{}',?2 WHERE changes()=1",input.operation_id,actor,at);
+    await db.batch([insert,audit]);
     const saved=await pending(input.operation_id);
     if (!input.article_id && saved.article_id!==articleId) {
       if (saved.proposed_by===actor && saved.expected_version===version && saved.content===content && saved.reason===input.reason) return draftSummary(saved);
     }
     return existing(saved);
   }
-  async function decide(raw) {
+  async function decide(raw, connector) {
     const {id,decision}=decisionInput.parse(raw);
     const state=decision==='approve'?'approved':'rejected';
     const timestamp=new Date().toISOString();
-    const actor='GitHub account '+owner;
+    const actor=connector?.actor||'GitHub account '+owner;
+    const legacyActor='Jace connector ('+connector?.client_id+')';
+    if(connector){
+      const row=await pending(id);
+      if(!row||row.expected_version!==connector.expected_version)throw Error('Conflict: refresh the proposal and its base version.');
+      if(row.proposed_by===actor||row.proposed_by===legacyActor)throw Error('The owner must approve this connector’s own proposal in the workspace.');
+      if(!unpack(row).bot_access)throw Error('Proposal not available to this connector.');
+    }
     const change=sql(`UPDATE knowledge_proposals SET status=?3,decided_at=?4,decided_by=?5
       WHERE owner_id=?1 AND id=?2 AND status='pending'
       AND (?3='rejected' OR EXISTS(SELECT 1 FROM knowledge_revisions r
         WHERE r.owner_id=?1 AND r.proposal_id=?2))`,id,state,timestamp,actor);
+    const audit=sql("INSERT INTO audit_events(owner_id,entity_type,entity_id,action,actor,at,after_json,operation_id) SELECT ?1,'knowledge',?2,?3,?4,?5,'{}',?2 WHERE changes()=1",id,decision+'_knowledge',actor,timestamp);
     if (decision==='approve') {
       await db.batch([sql(`INSERT INTO knowledge_revisions(owner_id,article_id,version,proposal_id)
         SELECT p.owner_id,p.article_id,p.expected_version+1,p.id FROM knowledge_proposals p
         WHERE p.owner_id=?1 AND p.id=?2 AND p.status='pending'
+          AND (?3 IS NULL OR (p.expected_version=?3 AND p.proposed_by<>?4 AND p.proposed_by<>?5 AND json_extract(p.content,'$.bot_access')=1))
           AND p.expected_version=COALESCE((SELECT MAX(r.version) FROM knowledge_revisions r
-            WHERE r.owner_id=p.owner_id AND r.article_id=p.article_id),0)`,id),change]);
-    } else await change.run();
+            WHERE r.owner_id=p.owner_id AND r.article_id=p.article_id),0)`,id,connector?.expected_version??null,actor,legacyActor),change,audit]);
+    } else await db.batch([change,audit]);
     const row=await pending(id);
     if (!row) throw Error('Proposal not found.');
     if (row.status!==state) throw Error(row.status==='pending'
@@ -153,10 +165,10 @@ export function knowledge(db, owner) {
     const live=await current(row.article_id);
     return {proposal:unpack(row), current:live?unpack(live):null};
   }
-  async function proposals() {
+  async function proposals(bot=false) {
     const {results}=await sql(`SELECT id,article_id,expected_version,proposed_by,proposed_at,status,
       json_extract(content,'$.title') AS title FROM knowledge_proposals
-      WHERE owner_id=?1 AND status='pending' ORDER BY proposed_at DESC,id`).all();
+      WHERE owner_id=?1 AND status='pending' AND (?2=0 OR json_extract(content,'$.bot_access')=1) ORDER BY proposed_at DESC,id`,Number(bot)).all();
     return results;
   }
   async function categories() {

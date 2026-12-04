@@ -7,10 +7,16 @@ The hosted edition includes a **Model Context Protocol (MCP)** server. Compatibl
 | Setup | Support in this public edition |
 | --- | --- |
 | Your own hosted workspace and an OAuth-capable remote MCP client | Use the connection below. |
-| Local browser app started with `npm start` | This browser server is not an MCP server. |
-| Harness accepting only local `stdio` servers or fixed API keys | No corresponding adapter or fixed API key is included. Do not disable authentication to work around this. |
+| Local SQLite and a stdio-capable harness | Start the separate local connector below. |
+| Harness accepting only fixed API keys | Fixed API key authentication is unavailable. |
 
 The client needs **Streamable HTTP**, OAuth discovery, client registration and the authorization-code flow with **PKCE S256**. Product interfaces vary; these are server settings, not a configuration file guaranteed to work in every harness.
+
+## Connect locally over stdio
+
+Use `node` as the MCP command and the full path to `local-connector.mjs` as its argument. Run `npm ci` in the installation directory first. For background mode, set `WORKSPACE_INSTALL` to the installation directory or set `WORKSPACE_DB` to the full SQLite path used by the browser. Use the same `WORKSPACE_OWNER` as the browser if you changed the default.
+
+The local connector starts with read-only access. Set `WORKSPACE_CONNECTOR_WRITE=1` for travel, learning, My Day and knowledge proposals. In addition, set `WORKSPACE_CONNECTOR_DELETE=1` for individual deletion or `WORKSPACE_CONNECTOR_KNOWLEDGE_APPROVE=1` for approval of proposals by other authors. A local client can transmit the records it reads to its provider. Only configure a trusted client.
 
 ## Prepare your own hosted workspace
 
@@ -43,6 +49,16 @@ Start the connection. The client should discover the authorization endpoints, re
 - **Project and note edits:** limited project changes and changes to existing Notes pages. Project-information editing is a separate option.
 - **Workspace and Internal Knowledge read-only:** workspace reads and approved articles shared with the connector.
 - **Full workspace access:** project, task, People, Notes and meeting changes, plus Internal Knowledge proposals. Owner approval is still required to publish proposals.
+
+Additional permissions are off by default and apply only to Full workspace access.
+
+| Permission | What it enables |
+| --- | --- |
+| `workspace:delete` | `delete_content` for archives or individual permanent deletion. |
+| `workspace:reset` | `preview_workspace_reset` and `wipe_workspace`. The signed-in owner must separately approve each request in **Backup / Restore**. |
+| `knowledge:approve` | `approve_knowledge` on another author's shared proposal at the reviewed base version. Approve the connector's own proposals in Internal Knowledge. |
+
+Basic reads include `list_travel` and `list_cpd`. Full access adds `save_travel`, `save_mileage_settings`, `save_cpd` and `list_pending_knowledge`. For My Day, use `find_tasks` with `view: "my_day"` and `set_my_day` to add or remove a task. A due-today exclusion ends at midnight in Europe/London, on rescheduling or when the task is added again.
 
 Reconnect when changing permissions: existing connections retain their previously granted permissions. Access tokens last 15 minutes and grants expire after 30 days. An OAuth-capable client can renew tokens while its grant remains valid.
 
