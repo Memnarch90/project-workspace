@@ -441,8 +441,8 @@ window.WorkspaceNotes=(()=>{
  document.addEventListener('change',async e=>{try{
   if(e.target.hasAttribute('data-note-custom-colour')&&editor&&!disabled()){
    const picker=e.target.closest('[data-note-colour]');
-   NoteEditor.applyColour(editor,picker.dataset.noteColour,e.target.value);
    picker.open=false;
+   NoteEditor.applyColour(editor,picker.dataset.noteColour,e.target.value);
    syncRibbon();
    return;
   }
@@ -451,8 +451,8 @@ window.WorkspaceNotes=(()=>{
  document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{
   if(b.dataset.noteColourChoice&&editor&&!disabled()){
    const picker=b.closest('[data-note-colour]');
-   NoteEditor.applyColour(editor,picker.dataset.noteColour,b.dataset.noteColourChoice==='reset'?null:b.dataset.noteColourChoice);
    picker.open=false;
+   NoteEditor.applyColour(editor,picker.dataset.noteColour,b.dataset.noteColourChoice==='reset'?null:b.dataset.noteColourChoice);
    syncRibbon();
    return;
   }

@@ -92,8 +92,9 @@ function applyColour(editor,type,colour){
  const choices=editor.storage.stickyColours.choices;
  choices[type]=colour;
  try{localStorage.setItem(typingColourKey,JSON.stringify(choices));}catch{}
- const chain=editor.chain().focus();
- (colour?chain.setMark(type,{colour}):chain.unsetMark(type)).run();
+ if(colour)editor.commands.setMark(type,{colour});
+ else editor.commands.unsetMark(type);
+ editor.view.focus();
 }
 // Folding is view state only: no content/schema changes or saved hidden flags.
 const MeetingFolds=Extension.create({name:'meetingFolds',addStorage(){return {ids:new Set()};},addProseMirrorPlugins(){const ed=this.editor;return [new Plugin({props:{decorations(state){const decorations=[];let folded=false;state.doc.forEach((node,pos,index)=>{if(node.type.name==='meetingMeta'){const id=node.attrs.meeting_id||(!index?window.WorkspaceNotes?.current()?.id:null);folded=ed.storage.meetingFolds.ids.has(id);}else if(folded)decorations.push(Decoration.node(pos,pos+node.nodeSize,{class:'meeting-folded-content'}));});return DecorationSet.create(state.doc,decorations);}},appendTransaction(transactions,oldState,newState){const ids=ed.storage.meetingFolds.ids;if(!ids.size){if(transactions.some(t=>t.docChanged))queueMicrotask(()=>syncMeetingFolds(ed));return null;}const next=reconcileMeetingFolds(ids,oldState,newState,transactions,window.WorkspaceNotes?.current()?.id);if(next.size===ids.size&&[...ids].every(id=>next.has(id)))return null;ed.storage.meetingFolds.ids=next;queueMicrotask(()=>syncMeetingFolds(ed));return newState.tr.setMeta('meeting-folds',true);}})];}});
