@@ -1,3 +1,4 @@
+import {travelLearning} from './travel-learning.mjs';
 import http from 'node:http';
 import {mkdirSync,readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
@@ -16,6 +17,7 @@ mkdirSync(path.dirname(dbpath),{recursive:true});
 const owner=process.env.WORKSPACE_OWNER||'local-owner';
 const db=sqliteAdapter(dbpath), service=workspace(db,owner);
 db.exec(readFileSync(path.join(root,'schema.sql'),'utf8'));
+const travel=travelLearning(db,owner);
 const session=randomBytes(32).toString('hex');
 const same=value=>{const a=Buffer.from(value||''),b=Buffer.from(session);return a.length===b.length&&timingSafeEqual(a,b);};
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",'X-Frame-Options':'DENY'};
@@ -24,13 +26,19 @@ const server=http.createServer(async(req,res)=>{
  try{
   if(req.headers.host!==new URL(origin).host)return json(res,{error:'Host denied.'},403);
   const url=new URL(req.url,origin), p=url.pathname;
-  const assets={'/people-ui.js':['people-ui.js','text/javascript'],'/people.css':['people.css','text/css'],'/knowledge-ui.js':['knowledge-ui.js','text/javascript'],'/knowledge-export.js':['knowledge-export.js','text/javascript'],'/knowledge.css':['knowledge.css','text/css'],'/case-view.js':['case-view.js','text/javascript'],'/note-layout.js':['note-layout.js','text/javascript'],'/note-media.js':['note-media.js','text/javascript'],'/note-workflows.js':['note-workflows.js','text/javascript'],'/meeting-journal.js':['meeting-journal.js','text/javascript'],'/notes-ui.js':['notes-ui.js','text/javascript'],'/notes-editor.js':['public/notes-editor.js','text/javascript'],'/notes.css':['public/notes.css','text/css'],'/project-icons.js':['project-icons.js','text/javascript'],'/icons.css':['icons.css','text/css'],'/app-icon.svg':['app-icon.svg','image/svg+xml'],'/app-icon-180.png':['app-icon-180.png','image/png'],'/app-icon-192.png':['app-icon-192.png','image/png'],'/app-icon-512.png':['app-icon-512.png','image/png'],'/site.webmanifest':['site.webmanifest','application/manifest+json'],'/':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/ux.js':['ux.js','text/javascript'],'/workspace-ui.js':['workspace-ui.js','text/javascript'],'/retry-writes.js':['retry-writes.js','text/javascript'],'/export.js':['export.js','text/javascript'],'/export-template.js':['export-template.js','text/javascript'],'/risk-ui.js':['risk-ui.js','text/javascript'],'/style.css':['style.css','text/css']};
+  const assets={'/travel-learning-ui.js':['travel-learning-ui.js','text/javascript'],'/people-ui.js':['people-ui.js','text/javascript'],'/people.css':['people.css','text/css'],'/knowledge-ui.js':['knowledge-ui.js','text/javascript'],'/knowledge-export.js':['knowledge-export.js','text/javascript'],'/knowledge.css':['knowledge.css','text/css'],'/case-view.js':['case-view.js','text/javascript'],'/note-layout.js':['note-layout.js','text/javascript'],'/note-media.js':['note-media.js','text/javascript'],'/note-workflows.js':['note-workflows.js','text/javascript'],'/meeting-journal.js':['meeting-journal.js','text/javascript'],'/notes-ui.js':['notes-ui.js','text/javascript'],'/notes-editor.js':['public/notes-editor.js','text/javascript'],'/notes.css':['public/notes.css','text/css'],'/project-icons.js':['project-icons.js','text/javascript'],'/icons.css':['icons.css','text/css'],'/app-icon.svg':['app-icon.svg','image/svg+xml'],'/app-icon-180.png':['app-icon-180.png','image/png'],'/app-icon-192.png':['app-icon-192.png','image/png'],'/app-icon-512.png':['app-icon-512.png','image/png'],'/site.webmanifest':['site.webmanifest','application/manifest+json'],'/':['index.html','text/html'],'/app.js':['app.js','text/javascript'],'/ux.js':['ux.js','text/javascript'],'/workspace-ui.js':['workspace-ui.js','text/javascript'],'/retry-writes.js':['retry-writes.js','text/javascript'],'/export.js':['export.js','text/javascript'],'/export-template.js':['export-template.js','text/javascript'],'/risk-ui.js':['risk-ui.js','text/javascript'],'/style.css':['style.css','text/css']};
   if(req.method==='GET'&&assets[p]){
    res.writeHead(200,{...headers,'Content-Type':assets[p][1],...(p==='/'?{'Set-Cookie':`workspace_session=${session}; HttpOnly; SameSite=Strict; Path=/`}:{})});res.end(readFileSync(path.join(root,assets[p][0])));return;
   }
   const cookie=(req.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith('workspace_session='))?.split('=')[1];
   if(!same(cookie))return json(res,{error:'Open the local dashboard to establish a session.'},401);
   if(req.headers.origin&&req.headers.origin!==origin)return json(res,{error:'Origin denied.'},403);
+  if(p==='/api/travel'||p==='/api/cpd'){
+   const kind=p==='/api/travel'?'travel':'cpd';
+   if(req.method==='GET')return json(res,kind==='travel'?await travel.list(kind):await travel.learning());
+   if(req.method==='POST'&&req.headers.origin===origin&&req.headers['content-type']?.startsWith('application/json')){let size=0;const chunks=[];for await(const chunk of req){size+=chunk.length;if(size>64000)return json(res,{error:'Request too large'},413);chunks.push(chunk);}return json(res,await travel.save(kind,JSON.parse(Buffer.concat(chunks))));}
+   return json(res,{error:'Not allowed'},403);
+  }
   if(p.startsWith('/api/knowledge/')){
    let input;
    if(req.method==='POST'){
