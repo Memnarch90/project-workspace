@@ -61,13 +61,13 @@ test('workspace Worker OAuth, D1, MCP and browser API with synthetic data',async
     assert.equal((await renew(renewed.refresh_token)).status,200,'Signing in on another device revoked the first tab grant');
     const signedIn=cookie=>request('/api/session',{headers:{Cookie:cookie}});
     const initialAppearance=await request('/api/appearance',{headers:{Cookie:secondBrowser}});
-    assert.deepEqual(await initialAppearance.json(),{theme:'purple',hidden:[]});
+    assert.deepEqual(await initialAppearance.json(),{theme:'purple',mode:'system',hidden:[],logo:null});
     const setAppearance=(body,headers)=>request('/api/appearance',{method:'POST',headers:{Origin:base,'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
     assert.equal((await setAppearance({theme:'purple',hidden:['dashboard']},{Cookie:secondBrowser})).status,400);
     assert.equal((await setAppearance({theme:'purple',hidden:['notes']},{Authorization:'Bearer '+renewedRead.access_token})).status,403);
     const applied=await setAppearance({theme:'green',hidden:['notes','travel']},{Cookie:secondBrowser});
     assert.equal(applied.status,200);
-    assert.deepEqual(await (await request('/api/appearance',{headers:{Cookie:firstBrowser}})).json(),{theme:'green',hidden:['notes','travel']});
+    assert.deepEqual(await (await request('/api/appearance',{headers:{Cookie:firstBrowser}})).json(),{theme:'green',mode:'system',hidden:['notes','travel'],logo:null});
 
 
     assert.equal((await (await signedIn(firstBrowser)).json()).can_write,true);

@@ -1,3 +1,4 @@
+import {themes,modes,optionalViews,maxLogoStoredBytes,isLogoImage,normalizeAppearance} from './appearance-options.mjs';
 import {travelLearning} from './travel-learning.mjs';
 import {workspaceReset} from './workspace-reset.mjs';
 import {deletableKinds,deleteContent} from './delete-content.mjs';
@@ -82,11 +83,13 @@ export function createWorker(upstreamFetch = fetch) {
               if(requestPath==='/api/appearance'){
                 if(!await isOwnerBrowser())return response({error:'Open the workspace dashboard to change appearance.'},403);
                 const key='workspace:appearance:'+context.props.userId;
-                if(req.method==='GET')return response(await bindings.OAUTH_KV.get(key,{type:'json'})??{theme:'purple',hidden:[]});
-                if(req.method!=='POST'||!canWrite||req.headers.get('origin')!==allowedOrigin||!req.headers.get('content-type')?.startsWith('application/json'))return response({error:'Same-origin owner request required.'},403);
-                const views=['day','todo','notes','people','travel','cpd','knowledge','plan','case','timeline','risks','reminders','weekly','next','waiting','completed','export','templates','backup'];
-                const input=z.object({theme:z.enum(['green','purple']),hidden:z.array(z.enum(views)).max(views.length)}).strict().parse(JSON.parse(await readLimited(req,2048)));
-                const next={theme:input.theme,hidden:[...new Set(input.hidden)]};
+                if(req.method!=='GET'&&(req.method!=='POST'||!canWrite||req.headers.get('origin')!==allowedOrigin||!req.headers.get('content-type')?.startsWith('application/json')))return response({error:'Same-origin owner request required.'},403);
+                const current=normalizeAppearance(await bindings.OAUTH_KV.get(key,{type:'json'}));
+                if(req.method==='GET')return response(current);
+                const logo=z.union([z.literal('none'),z.string().refine(isLogoImage,'Upload a supported logo within the size limit.')]).nullable().optional();
+                const input=z.object({theme:z.enum(Object.keys(themes)),mode:z.enum(Object.keys(modes)).optional(),hidden:z.array(z.enum(optionalViews)).max(optionalViews.length),logo}).strict()
+                  .parse(JSON.parse(await readLimited(req,Math.ceil(maxLogoStoredBytes/3)*4+2048)));
+                const next=normalizeAppearance({...current,...input});
                 await bindings.OAUTH_KV.put(key,JSON.stringify(next));
                 return response(next);
               }
