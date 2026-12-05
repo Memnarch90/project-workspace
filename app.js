@@ -368,5 +368,5 @@ $('signOut').onclick=async()=>{
  $('mode').textContent=session.mode==='local'?'Local data':state.canWrite?'Private workspace':'Read-only workspace';
  $('signOut').hidden=session.mode==='local';$('newTask').disabled=!state.canWrite;$('newProject').disabled=!state.canWrite;
  document.querySelector('.footnote').textContent=session.mode==='cloud'?'Saved in your private cloud workspace · Excel originals unchanged · Exports contain your entered data':session.cloud_origin?'Read-only migration snapshot · Open '+session.cloud_origin+' for your current working copy':'Local test workspace · Changes stay in this test database';
- await loadProjects();restorePreferences();const destination=new URLSearchParams(location.search);if(destination.has('note'))state.view='notes';if(destination.has('knowledge')||destination.has('knowledgeProposal'))state.view='knowledge';await load();await restoreDraft();initWorkspaceTools();initUX();
+ await loadProjects();restorePreferences();const destination=new URLSearchParams(location.search);if(destination.has('note'))state.view='notes';if(destination.has('knowledge')||destination.has('knowledgeProposal'))state.view='knowledge';await load();await restoreDraft();initWorkspaceTools();initUX();WindowAppearance.load(session.mode);
 })().catch(e=>announce(e.message));

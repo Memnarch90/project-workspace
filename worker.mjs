@@ -79,6 +79,17 @@ export function createWorker(upstreamFetch = fetch) {
           if(requestPath.startsWith('/api/')){
             const apiURL=new URL(req.url), params=apiURL.searchParams;
             try{
+              if(requestPath==='/api/appearance'){
+                if(!await isOwnerBrowser())return response({error:'Open the workspace dashboard to change appearance.'},403);
+                const key='workspace:appearance:'+context.props.userId;
+                if(req.method==='GET')return response(await bindings.OAUTH_KV.get(key,{type:'json'})??{theme:'purple',hidden:[]});
+                if(req.method!=='POST'||!canWrite||req.headers.get('origin')!==allowedOrigin||!req.headers.get('content-type')?.startsWith('application/json'))return response({error:'Same-origin owner request required.'},403);
+                const views=['day','todo','notes','people','travel','cpd','knowledge','plan','case','timeline','risks','reminders','weekly','next','waiting','completed','export','templates','backup'];
+                const input=z.object({theme:z.enum(['green','purple']),hidden:z.array(z.enum(views)).max(views.length)}).strict().parse(JSON.parse(await readLimited(req,2048)));
+                const next={theme:input.theme,hidden:[...new Set(input.hidden)]};
+                await bindings.OAUTH_KV.put(key,JSON.stringify(next));
+                return response(next);
+              }
               if(requestPath==='/api/reset-approval'){
                 const browser=await isOwnerBrowser();
                 if(!browser||!canWrite)return response({error:'Open the signed-in workspace to approve a reset.'},403);
