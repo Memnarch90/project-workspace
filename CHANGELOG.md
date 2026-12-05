@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.5.0 release candidate
+## 1.5.0
 
 - Added Travel, configurable mileage, claim tracking and plain Excel export with date filtering and journey selection.
 - Added Learning and CPD with completed-hour summaries and IDP site visits derived from Travel.
@@ -9,4 +9,5 @@
 - Added portable Windows startup and shutdown and a local stdio connector.
 - Added scoped MCP deletion, knowledge review and browser-authorised workspace resets.
 - Added backup format 6 for Travel, CPD, mileage settings and My Day exclusions. Older formats remain supported.
+- Added Appearance settings for sidebar visibility and a choice of colour schemes.
 - Extended the fictional GitHub Pages showcase and updated dependencies.
