@@ -9,5 +9,6 @@
 - Added portable Windows startup and shutdown and a local stdio connector.
 - Added scoped MCP deletion, knowledge review and browser-authorised workspace resets.
 - Added backup format 6 for Travel, CPD, mileage settings and My Day exclusions. Older formats remain supported.
-- Added Appearance settings for sidebar visibility and a choice of colour schemes.
+- Added ten colour schemes, Light, Dark and Match device settings, and sidebar visibility controls.
+- Added optional workspace logo upload with a centred preview and controls to centre, save and remove it.
 - Extended the fictional GitHub Pages showcase and updated dependencies.

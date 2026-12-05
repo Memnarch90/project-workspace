@@ -382,20 +382,34 @@ dialog .workspace-close {display:grid;place-items:center;min-width:34px;min-heig
 #resetRequests dd{margin:0;text-align:right}
 
 /* Appearance palettes share the layout and keep functional status colours. */
-html[data-workspace-theme=green]{color-scheme:light}
-html[data-workspace-theme=green] body{color-scheme:light;background:#edf6ef}
-html[data-workspace-theme=green] #workspace,
-html[data-workspace-theme=green] dialog{--brand:#276544;--paper:#fff;--ink:#233b30;--soft:#eaf5ec;--line:#c9dfd0}
-html[data-workspace-theme=green] #workspace .masthead{background:linear-gradient(110deg,#cfebd6,#edf7ef);color:#234132}
-html[data-workspace-theme=green] #workspace .masthead .tag,
-html[data-workspace-theme=green] #workspace .masthead p,
-html[data-workspace-theme=green] #workspace .masthead .account{color:#294c38}
-html[data-workspace-theme=green] #workspace .masthead .header-button{background:#eff8f1;color:#214b34;border-color:#91b59b}
-html[data-workspace-theme=green] #workspace .nav-group button[aria-pressed=true],
-html[data-workspace-theme=green] #workspace nav button[aria-pressed=true]{background:#d7ebdc;color:#214b34}
-html[data-workspace-theme=green] :is(button,summary,input,select,textarea,a):focus-visible{outline-color:#357a50}
-html[data-workspace-theme=green] input[type=checkbox]{accent-color:#276544}
 #workspace nav button#appearanceSettings{margin-top:.5rem}
-#toolsDialog .appearance-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.3rem .8rem}
+
+html[data-workspace-mode=light],html[data-workspace-mode=light] body{color-scheme:light}
+html[data-workspace-mode=dark],html[data-workspace-mode=dark] body{color-scheme:dark}
+html[data-workspace-mode=system],html[data-workspace-mode=system] body{color-scheme:light dark}
+html[data-workspace-theme] body{background:var(--appearance-soft,#f3ebfb)}
+html[data-workspace-theme] #workspace,
+html[data-workspace-theme] dialog{--brand:var(--appearance-accent,#6435a5);--paper:light-dark(#fff,#192126);--ink:light-dark(#202d34,#edf3f6);--soft:var(--appearance-soft,#f3ebfb);--line:light-dark(color-mix(in srgb,var(--brand) 23%,white),color-mix(in srgb,var(--brand) 27%,#273238))}
+html[data-workspace-theme] #workspace .masthead{background:linear-gradient(110deg,var(--appearance-header,#e7daf8),var(--soft));color:var(--ink)}
+html[data-workspace-theme] #workspace .masthead .tag,
+html[data-workspace-theme] #workspace .masthead p,
+html[data-workspace-theme] #workspace .masthead .account,
+html[data-workspace-theme] #workspace .masthead .account-session{color:var(--ink)}
+html[data-workspace-theme] #workspace .masthead .header-button{background:var(--paper);color:var(--brand);border-color:var(--line)}
+html[data-workspace-theme] #workspace .nav-group button[aria-pressed=true],
+html[data-workspace-theme] #workspace nav button[aria-pressed=true]{background:var(--appearance-header,#e7daf8);color:var(--ink)}
+html[data-workspace-theme] :is(button,summary,input,select,textarea,a):focus-visible{outline-color:var(--appearance-accent,#6435a5)}
+html[data-workspace-theme] input[type=checkbox]{accent-color:var(--appearance-accent,#6435a5)}
+#workspace .masthead #workspaceLogo{width:74px;height:74px;object-fit:contain;object-position:center}
+#workspace nav button#appearanceSettings{margin-top:.5rem}
+#toolsDialog .appearance-choices,#toolsDialog .appearance-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.3rem .8rem}
 #toolsDialog .appearance-items label{display:flex;flex-direction:row;align-items:center;gap:.45rem}
 #toolsDialog .appearance-items input{width:auto}
+#toolsDialog .appearance-logo{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:12px;margin-top:16px}
+#toolsDialog .appearance-logo img{width:64px;height:64px;object-fit:contain;object-position:center;background:var(--soft,#f1f3f4);border:1px solid var(--line);border-radius:8px}
+#toolsDialog .appearance-logo.without-logo{grid-template-columns:minmax(0,1fr)}
+#toolsDialog .appearance-logo-actions{display:flex;flex-wrap:wrap;gap:.5rem}
+#toolsDialog .appearance-logo input{max-width:100%}
+#toolsDialog .appearance-logo p{margin:.25rem 0 .5rem}
+@media(max-width:760px){#workspace .masthead #workspaceLogo{width:52px;height:52px}}
+#workspace .logo-placeholder:has(#workspaceLogo:not([hidden])){border-style:solid}
