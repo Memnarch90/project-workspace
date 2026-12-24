@@ -6,6 +6,7 @@ test('public showcase has no workspace network or persistence path and uses loca
  const html=readFileSync(new URL('../docs/index.html',import.meta.url),'utf8');
  const script=readFileSync(new URL('../docs/showcase.js',import.meta.url),'utf8');
  assert.match(html,/connect-src 'none'/);
+ assert.match(html,/media-src 'self'/);
  assert.match(html,/Fictional data/);
  assert.match(html,/Changes reset on reload/);
  assert.doesNotMatch(script,/\bfetch\s*\(|XMLHttpRequest|WebSocket|localStorage|sessionStorage|indexedDB|document\.cookie/);

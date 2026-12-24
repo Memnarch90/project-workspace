@@ -16,6 +16,12 @@
 
 Project Workspace brings daily tasks and longer projects together. See what needs attention, choose your next actions, keep the supporting notes nearby and export a project plan when you need to share it.
 
+## Watch the 23-second video
+
+[![Watch the Project Workspace video: Add yours. See what needs attention.](docs/launch-video.jpg)](https://memnarch90.github.io/project-workspace/#video)
+
+*Version 1.5 with fictional projects. Select the picture to play the video on the showcase page.*
+
 ## Try the interactive showcase
 
 [Open the GitHub Pages demo](https://memnarch90.github.io/project-workspace/). Explore fictional projects, complete example tasks, search notes and reset the demo. It runs entirely in the browser, stores changes only in page memory and is not connected to a live workspace. The full app downloaded below still starts empty.
